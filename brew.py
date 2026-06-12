@@ -673,6 +673,25 @@ def copy2S(src):
 # ══════════════════════════════════════════════════════════════════════════════
 # CLI
 # ══════════════════════════════════════════════════════════════════════════════
+def help():
+    rows = [
+        ('clean',            'מנקה CoffeeL + CoffeeS'),
+        ('day_gainers',      'Yahoo day_gainers  →  dw_skill_gainers  →  CoffeeL'),
+        ('day_losers',       'Yahoo day_losers   →  dw_skill_losers   →  CoffeeS'),
+        ('small_cap_gainers','Yahoo small_cap_gainers  →  dw_skill_smallcap  →  CoffeeL'),
+        ('Gainers',          'Benzinga gainers  →  dw_skill_bz_gainers  →  CoffeeL'),
+        ('Losers',           'Benzinga losers   →  dw_skill_bz_losers   →  CoffeeS'),
+    ]
+    w = max(len(r[0]) for r in rows)
+    sep = '+' + '-'*(w+2) + '+' + '-'*52 + '+'
+    print(sep)
+    print(f"| {'פרמטר':<{w}} | {'מה עושה':<50} |")
+    print(sep)
+    for param, desc in rows:
+        print(f"| {param:<{w}} | {desc:<50} |")
+    print(sep)
+
+
 _FUNCS = {'clean': clean, 'cleanL': cleanL, 'cleanS': cleanS, 'demoL': demoL, 'demoS': demoS,
           'day_gainers': day_gainers,
           'small_cap_gainers': small_cap_gainers,
@@ -680,7 +699,8 @@ _FUNCS = {'clean': clean, 'cleanL': cleanL, 'cleanS': cleanS, 'demoL': demoL, 'd
           'day_losers': day_losers,
           'Losers': bz_losers,
           'copy2L': lambda: copy2L(sys.argv[2] if len(sys.argv) > 2 else ''),
-          'copy2S': lambda: copy2S(sys.argv[2] if len(sys.argv) > 2 else '')}
+          'copy2S': lambda: copy2S(sys.argv[2] if len(sys.argv) > 2 else ''),
+          'help': help}
 
 if __name__ == '__main__':
     cmd = sys.argv[1] if len(sys.argv) > 1 else None
