@@ -1,6 +1,11 @@
 ﻿import requests, json, websocket, sys, time, threading
 sys.stdout.reconfigure(encoding='utf-8')
 
+from brew import ensure_tv
+if not ensure_tv():
+    print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+    sys.exit(1)
+
 pages = requests.get('http://localhost:9222/json').json()
 screener_pages = [p for p in pages if 'tradingview.com/screener' in p.get('url','')]
 chart_pages    = [p for p in pages if 'tradingview.com/chart'    in p.get('url','')]

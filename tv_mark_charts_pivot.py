@@ -4,6 +4,8 @@ import json, websocket, urllib.request, time, sys
 from datetime import datetime
 sys.stdout.reconfigure(encoding='utf-8')
 
+from brew import ensure_tv
+
 today = datetime.now().strftime("%d.%m.%Y")
 
 # Read TOP 10 from JSON files
@@ -32,6 +34,10 @@ print(f"Loaded {len(stocks)} stocks: {[s['symbol'] for s in stocks]}")
 if not stocks:
     print("No stocks to process.")
     sys.exit(0)
+
+if not ensure_tv():
+    print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+    sys.exit(1)
 
 pages = json.loads(urllib.request.urlopen('http://localhost:9222/json').read())
 page = next(p for p in pages if 'tradingview.com' in p.get('url',''))
