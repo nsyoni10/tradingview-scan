@@ -333,6 +333,52 @@ def sanitize_list(name):
 # ══════════════════════════════════════════════════════════════════════════════
 # משיכת נתונים מ-Yahoo
 # ══════════════════════════════════════════════════════════════════════════════
+def fetch_stocktwits_bullish(count=25):
+    """מושך trending מ-StockTwits ומחזיר רק רשומות עם exchange NASDAQ/NYSE.
+    שדה sentiment כבר לא קיים ב-endpoint הזה (trending) — לכן מסננים לפי בורסה.
+    מחזיר רשימת dicts (symbol/exchange/symbol_display/sector/rank ...)."""
+    H = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+    url = 'https://api.stocktwits.com/api/2/trending/symbols.json'
+    r = requests.get(url, headers=H, verify=False, timeout=15)
+    symbols = r.json().get('symbols', [])
+    keep = [s for s in symbols if s.get('exchange') in ('NASDAQ', 'NYSE')]
+    return keep[:count]
+
+
+def write_stocktwits_html(recs, path='StockTwits.html'):
+    """שומר StockTwits.html — טבלת symbol_display / sector / rank של הרשומות."""
+    import html as _html
+    rows = "".join(
+        "<tr><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+            _html.escape(str(r.get('symbol_display', ''))),
+            _html.escape(str(r.get('sector', ''))),
+            _html.escape(str(r.get('rank', ''))),
+        ) for r in recs
+    )
+    doc = (
+        '<!DOCTYPE html>\n'
+        '<html lang="he" dir="rtl"><head><meta charset="UTF-8">\n'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>StockTwits</title>\n'
+        '<style>\n'
+        ' html,body{margin:0;padding:0;background:#fff;}\n'
+        ' body{font-family:Arial,sans-serif;color:#1a4fbf;font-size:13px;padding:6px 10px;}\n'
+        ' .box{max-width:25%;min-width:240px;}\n'
+        ' table{border-collapse:collapse;width:100%;margin-top:4px;}\n'
+        ' th,td{border:1px solid #c5d2f0;padding:3px 6px;text-align:right;}\n'
+        ' th{background:#1a4fbf;color:#fff;}\n'
+        ' tr:nth-child(even) td{background:#eef3fb;}\n'
+        '</style></head>\n'
+        '<body><div class="box">\n'
+        '<p><b>StockTwits — NASDAQ/NYSE (' + str(len(recs)) + ')</b></p>\n'
+        '<table><tr><th>symbol_display</th><th>sector</th><th>rank</th></tr>'
+        + rows + '</table>\n'
+        '</div></body></html>'
+    )
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(doc)
+
+
 def fetch_yahoo(scr_id, count=25):
     H = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
     url = f'https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds={scr_id}&count={count}'
@@ -410,6 +456,105 @@ def read_list(src):
     return [s.split(':')[-1] for s in syms]
 
 
+def split_by_change(watchlist):
+    """כללית: קוראת את הסמלים של watchlist, מביאה Chg יומי מ-TradingView scanner (מ-Python,
+    כי קריאה מהדף חסומה ב-CORS), ומפצלת: Chg>0 → CoffeeL, אחרת → CoffeeS (union+dedup).
+    הקריאה/כתיבה לרשימות נעשות דרך CDP (same-origin). משמשת גם StockTwits וגם Benzinga."""
+    pages = json.loads(urllib.request.urlopen('http://localhost:9222/json').read())
+    page = next(p for p in pages if 'tradingview.com' in p.get('url', ''))
+    ws = websocket.create_connection(page['webSocketDebuggerUrl'], timeout=20, header={'Origin': 'http://localhost'})
+    mid = [1]
+    def run_js(code, await_promise=False):
+        m = mid[0]; mid[0] += 1
+        ws.send(json.dumps({'id': m, 'method': 'Runtime.evaluate', 'params': {'expression': code, 'returnByValue': True, 'awaitPromise': await_promise}}))
+        for _ in range(120):
+            r = json.loads(ws.recv())
+            if r.get('id') == m:
+                return r.get('result', {}).get('result', {}).get('value', '')
+        return 'timeout'
+
+    # 1) קריאת הסמלים המלאים של הרשימה (CDP, same-origin)
+    raw = run_js("""
+(async function(){
+  var lists = await (await fetch('/api/v1/symbols_list/custom/',{credentials:'include'})).json();
+  var L = lists.find(function(l){ return l.name === '""" + watchlist + """'; });
+  if(!L) return '__nf__';
+  return JSON.stringify(L.symbols || []);
+})()
+""", await_promise=True)
+    if raw == '__nf__' or not raw or raw == 'timeout':
+        ws.close()
+        print(f"  split_by_change ERROR: הרשימה '{watchlist}' לא נמצאה")
+        return {'err': 'wl_not_found'}
+    syms = json.loads(raw)
+    if not syms:
+        ws.close()
+        print(f"  split_by_change: '{watchlist}' ריקה")
+        return {'long': 0, 'short': 0}
+
+    # 2) משיכת Chg מ-TradingView scanner — מ-Python (requests), בלי CORS
+    H = {'User-Agent': 'Mozilla/5.0', 'Content-Type': 'application/json'}
+    try:
+        r = requests.post('https://scanner.tradingview.com/america/scan', headers=H,
+                          json={'symbols': {'tickers': syms}, 'columns': ['change']},
+                          verify=False, timeout=15)
+        data = r.json().get('data', [])
+    except Exception as e:
+        ws.close()
+        print(f"  split_by_change ERROR: scanner {e!r}")
+        return {'err': 'scanner'}
+    chg = {row['s']: (row['d'][0] if row.get('d') else None) for row in data}
+
+    # 3) פיצול לפי הסימן
+    longs, shorts, skipped = [], [], []
+    for s in syms:
+        c = chg.get(s)
+        if c is None:
+            skipped.append(s)
+        elif c > 0:
+            longs.append(s)
+        else:
+            shorts.append(s)
+
+    # 4) כתיבה לרשימות CoffeeL/CoffeeS (CDP, union+dedup)
+    def append_into(name, add):
+        if not add:
+            return {'status': 'skip', 'total': 0}
+        raw2 = run_js("""
+(async function(){
+  var lists = await (await fetch('/api/v1/symbols_list/custom/',{credentials:'include'})).json();
+  var T = lists.find(function(l){ return l.name === '""" + name + """'; });
+  if(!T) return JSON.stringify({err:'""" + name + """_not_found'});
+  var add = """ + json.dumps(add) + """;
+  var set = {}; (T.symbols||[]).forEach(function(x){set[x]=1;});
+  add.forEach(function(x){ set[x]=1; });
+  var merged = Object.keys(set);
+  var r = await fetch('/api/v1/symbols_list/custom/'+T.id+'/replace/?unsafe=true',{
+    method:'POST', credentials:'include',
+    headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
+    body: JSON.stringify(merged)
+  });
+  return JSON.stringify({status:r.status, total:merged.length});
+})()
+""", await_promise=True)
+        try:
+            return json.loads(raw2)
+        except Exception:
+            return {'err': 'parse', 'raw': raw2}
+
+    rl = append_into('CoffeeL', longs)
+    rs = append_into('CoffeeS', shorts)
+    ws.close()
+
+    print(f"  פיצול לפי Chg: {len(longs)} → CoffeeL | {len(shorts)} → CoffeeS | דילגתי {len(skipped)}")
+    print(f"    LONG:  {longs}")
+    print(f"    SHORT: {shorts}")
+    if skipped:
+        print(f"    SKIP:  {skipped}")
+    return {'long': len(longs), 'short': len(shorts), 'skipped': len(skipped),
+            'longs': longs, 'shorts': shorts, 'coffeeL': rl, 'coffeeS': rs}
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # פונקציות ציבוריות
 # ══════════════════════════════════════════════════════════════════════════════
@@ -431,6 +576,33 @@ def demoL():
 def demoS():
     syms = fetch_yahoo('day_losers')
     add_to_list('CoffeeS', syms)
+
+def stocktwits():
+    LIST = 'StockTwits'
+    if not ensure_tv():
+        print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+        return
+    print(f"\n══ שלב 3: משיכת trending NASDAQ/NYSE מ-StockTwits ══")
+    recs = fetch_stocktwits_bullish()
+    syms = [f"{r['exchange']}:{r['symbol']}" for r in recs]
+    print(f"נמשכו {len(syms)} טיקרים: {syms}")
+    if not syms:
+        print("אין טיקרים מ-StockTwits — עוצר.")
+        return
+    write_stocktwits_html(recs)
+    print("  ✅ נשמר StockTwits.html")
+    print(f"\n══ הכנסה ל-{LIST} (REST set_list — מהיר ואמין) ══")
+    res = set_list(LIST, syms)
+    print(f"  נכתבו {len(res.get('stored', []))} סמלים | status {res.get('status')} | err {res.get('err')}")
+    print(f"\n══ ניקוי סמלים מושחתים מ-{LIST} ══")
+    sanitize_list(LIST)
+    print(f"\n══ שלב 4: פיצול לפי Chg — {LIST} → CoffeeL / CoffeeS ══")
+    split_by_change(LIST)
+    sanitize_list('CoffeeL')
+    sanitize_list('CoffeeS')
+    refresh_ui('CoffeeL')
+    print("\n✅ brew StockTwits הושלם.")
+
 
 def day_gainers():
     """brew day_gainers — סקיל-איסוף LONG מ-Yahoo day_gainers.
@@ -544,6 +716,47 @@ def bz_gainers():
     sanitize_list('CoffeeL')
     refresh_ui('CoffeeL')
     print("\n✅ brew Gainers (Benzinga) הושלם.")
+
+
+def benzinga_news():
+    """brew BenzingaNews — חדשות Benzinga → BenzingaNews → פיצול לפי Chg → CoffeeL/CoffeeS.
+    מקור: WebFetch על https://www.benzinga.com/news (כלי צד-עוזר, לא נגיש מפייתון),
+    לכן העוזר ממלא טיקרים מראש ל-_bz_news.json. הפונקציה קוראת → פתרון exchange →
+    set_list → sanitize → split_by_change (חיובי→CoffeeL, שלילי→CoffeeS)."""
+    import os
+    LIST = 'BenzingaNews'
+    SRC_FILE = r'C:\Users\nsyon\SCAN\_bz_news.json'
+
+    if not ensure_tv():
+        print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+        return
+
+    if not os.path.exists(SRC_FILE):
+        print(f"ERROR: אין {SRC_FILE} — העוזר צריך למשוך חדשות מ-Benzinga (WebFetch) ולכתוב טיקרים לקובץ.")
+        return
+    try:
+        syms = json.load(open(SRC_FILE, encoding='utf-8'))
+    except Exception as e:
+        print(f"ERROR קריאת {SRC_FILE}: {e}")
+        return
+    if not syms:
+        print("הקובץ ריק — אין טיקרים.")
+        return
+    print(f"נקראו {len(syms)} טיקרים מ-Benzinga News: {syms}")
+
+    print(f"\n══ שלב 3: פתרון exchange + הכנסה ל-{LIST} (REST set_list) ══")
+    qsyms = qualify_tickers(syms)
+    print(f"  סמלים מלאים: {qsyms}")
+    res = set_list(LIST, qsyms)
+    print(f"  נכתבו {len(res.get('stored', []))} סמלים | status {res.get('status')} | err {res.get('err')}")
+    sanitize_list(LIST)
+
+    print(f"\n══ שלב 4: פיצול לפי Chg — {LIST} → CoffeeL / CoffeeS ══")
+    split_by_change(LIST)
+    sanitize_list('CoffeeL')
+    sanitize_list('CoffeeS')
+    refresh_ui('CoffeeL')
+    print("\n✅ brew BenzingaNews הושלם.")
 
 
 def bz_losers():
@@ -677,10 +890,12 @@ def help():
     rows = [
         ('clean',            'מנקה CoffeeL + CoffeeS'),
         ('day_gainers',      'Yahoo day_gainers  →  dw_skill_gainers  →  CoffeeL'),
+        ('StockTwits',       'StockTwits NASDAQ/NYSE → StockTwits → פיצול Chg → CoffeeL/CoffeeS'),
         ('day_losers',       'Yahoo day_losers   →  dw_skill_losers   →  CoffeeS'),
         ('small_cap_gainers','Yahoo small_cap_gainers  →  dw_skill_smallcap  →  CoffeeL'),
         ('Gainers',          'Benzinga gainers  →  dw_skill_bz_gainers  →  CoffeeL'),
         ('Losers',           'Benzinga losers   →  dw_skill_bz_losers   →  CoffeeS'),
+        ('BenzingaNews',     'Benzinga news → BenzingaNews → פיצול Chg → CoffeeL/CoffeeS'),
     ]
     w = max(len(r[0]) for r in rows)
     sep = '+' + '-'*(w+2) + '+' + '-'*52 + '+'
@@ -694,10 +909,12 @@ def help():
 
 _FUNCS = {'clean': clean, 'cleanL': cleanL, 'cleanS': cleanS, 'demoL': demoL, 'demoS': demoS,
           'day_gainers': day_gainers,
+          'StockTwits': stocktwits,
           'small_cap_gainers': small_cap_gainers,
           'Gainers': bz_gainers,
           'day_losers': day_losers,
           'Losers': bz_losers,
+          'BenzingaNews': benzinga_news,
           'copy2L': lambda: copy2L(sys.argv[2] if len(sys.argv) > 2 else ''),
           'copy2S': lambda: copy2S(sys.argv[2] if len(sys.argv) > 2 else ''),
           'help': help}
