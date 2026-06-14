@@ -3,9 +3,13 @@ import json, websocket, urllib.request, time, sys, subprocess
 sys.stdout.reconfigure(encoding='utf-8')
 
 from tv_switch_dayscan import connect_tv, switch_to_dayscan, make_runner
+from brew import ensure_tv, read_list
 
-# ─── STEP א — Connect to TradingView Desktop ────────────────────────────────
-print("STEP א — מתחבר ל-TradingView Desktop...")
+# ─── STEP א — Ensure TradingView is up (auto-launch) + Connect ──────────────
+print("STEP א — מוודא תקשורת ל-TradingView Desktop...")
+if not ensure_tv():
+    print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+    sys.exit(1)
 ws = connect_tv()
 
 msg_id = [1]
@@ -32,24 +36,9 @@ def send_cmd(method, params={}):
             if r.get('id') == mid: return r
         except: break
 
-# ─── STEP ב — Open watchlist panel + switch to DAYSCAN ──────────────────────
-print("\nSTEP ב — עובר ל-DAYSCAN...")
-if not switch_to_dayscan(ws):
-    ws.close()
-    exit(1)
-
-# ─── Read symbols ─────────────────────────────────────────────────────────────
-symbols_json = run_js("""
-(function(){
-  var syms = [], seen = {};
-  document.querySelectorAll('[data-symbol-full]').forEach(function(el){
-    var s = el.getAttribute('data-symbol-full').split(':').pop();
-    if(s && !seen[s]){ seen[s]=1; syms.push(s); }
-  });
-  return JSON.stringify(syms);
-})()
-""")
-symbols = json.loads(symbols_json) if symbols_json and symbols_json != 'timeout' else []
+# ─── STEP ב — Read DAYSCAN symbols via REST (like brew — no fragile UI) ──────
+print("\nSTEP ב — קורא את מניות DAYSCAN דרך REST...")
+symbols = read_list('DAYSCAN') or []
 print(f"מניות ב-DAYSCAN: {len(symbols)} — {symbols}")
 
 if not symbols:
