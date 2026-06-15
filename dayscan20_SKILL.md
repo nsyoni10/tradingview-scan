@@ -7,15 +7,15 @@ description: "DayScan20 — סריקה יומית מלאה (לשעבר dayscan_p
 
 כל הסקריפטים מפעילים את TradingView Desktop לבד עם CDP (port 9222) דרך `ensure_tv` אם הוא לא רץ — אין צורך ב-taskkill/Start-Process ידני.
 לאימות בלבד: Invoke-RestMethod http://localhost:9222/json | Where-Object { $_.url -like "*tradingview*" }
-הערה: לשלב 1 כדאי שטאבי ה-Screener של CoffeeL/CoffeeS יהיו פתוחים; אם לא — יש fallback אוטומטי ל-LONG.CSV / SHORT.CSV.
+הערה: שלב 1 קורא את ה-watchlist של CoffeeL/CoffeeS דרך `brew.read_list` (REST) — אין צורך בטאב Screener פתוח. `LONG.CSV`/`SHORT.CSV` הם fallback אחרון בלבד (אם הרשימה ריקה / TV מנותק).
 
 ## Step 1 — Read tickers from TradingView Screeners
 
 Run: C:\Users\nsyon\SCAN\step1_screeners.py
 
-Result:
-  LONG_SYMBOLS  ← CoffeeL screener → _long_syms.json
-  SHORT_SYMBOLS ← CoffeeS screener → _short_syms.json
+Result (via brew.read_list — REST watchlist):
+  LONG_SYMBOLS  ← CoffeeL watchlist → _long_syms.json
+  SHORT_SYMBOLS ← CoffeeS watchlist → _short_syms.json
 
 Remove "R" from both lists (not a ticker — screener marker).
 
