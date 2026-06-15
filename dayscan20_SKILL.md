@@ -21,10 +21,11 @@ Remove "R" from both lists (not a ticker — screener marker).
 
 ## Step 2 — Run trading-analysis on all tickers → Table 1
 
-Run skill: trading-analysis(LONG_SYMBOLS)
-Run skill: trading-analysis(SHORT_SYMBOLS)
+Run: C:\Users\nsyon\SCAN\_run_ta_long.py   → _trading_analysis_long.json
+Run: C:\Users\nsyon\SCAN\_run_ta_short.py  → _trading_analysis_short.json
 
-Pass tickers as comma-separated list from _long_syms.json / _short_syms.json
+(שני הסקריפטים מיישמים את trading-analysis: מביאים Yahoo, מחשבים 9 שדות + macd/signal,
+ וקוראים את הטיקרים מ-_long_syms.json / _short_syms.json — לא רשימה קשיחה.)
 
 Each ticker returns 9 fields:
   symbol, price, change_pct, rsi, vol, rec, sentiment, sma20, sma50
@@ -56,7 +57,10 @@ TOP 10 SHORT selection:
   2. Then: remaining, sorted by lowest score
   Fill up to 10
 
-Save: _top10_long.json / _top10_short.json
+Run: C:\Users\nsyon\SCAN\_score_select.py
+  — מיישם את הניקוד והבחירה למעלה; גם מייצר dayscan_pivot_table1.html
+  — Save: _top10_long.json / _top10_short.json
+⚠️ אל תשתמש ב-step3_score.py — שבור (KeyError: 'macd_signal' במקום 'signal'). הוסט ל-.broken_bak.
 
 ## Step 4 — Run us-stock-analysis on TOP 10 → Table 2 + Chart drawings
 
@@ -85,6 +89,17 @@ Save raw results to: C:\Users\nsyon\SCAN\dayscan_pivot_notes.html
   Title: "תוצאת הרצה — [DATE]"
   TAG: "dayscan_pivot_run" in meta tag
   One row per ticker: Symbol + raw text from search
+
+### 4d — Run script + merge levels into _top10 (חובה לציור!)
+
+Run: C:\Users\nsyon\SCAN\step4_levels.py
+  — מכניס את רמות us-stock-analysis ל-20 הטיקרים (price + 11 רמות + note)
+  — מייצר: dayscan_pivot_table2.html, dayscan_pivot_notes.html, _us_levels.json
+  — **ממזג 11 מפתחות רמות לתוך _top10_long/short.json** — חובה, אחרת
+    tv_mark_charts_pivot.py מקבל no levels ומצייר 0 קווים. המפתחות:
+    s_near, s_strong, s_main, r_near, r_upper, w52_high, w52_low,
+    entry_long_agg, entry_long_con, short_opp, short_target
+⚠️ אל תשתמש ב-step4_tables.py — שבור (hardcode מיושן + אין מיזוג ל-_top10). הוסט ל-.broken_bak.
 
 ## Step 5 — Add to DAYSCAN watchlist + Draw on charts
 
