@@ -1,88 +1,23 @@
-﻿import requests, json, websocket, sys, time, threading
+import json, sys
 sys.stdout.reconfigure(encoding='utf-8')
 
-from brew import ensure_tv
+from brew import ensure_tv, read_list
 if not ensure_tv():
     print("ERROR: אין תקשורת ל-TradingView — עוצר.")
     sys.exit(1)
 
-pages = requests.get('http://localhost:9222/json').json()
-screener_pages = [p for p in pages if 'tradingview.com/screener' in p.get('url','')]
-chart_pages    = [p for p in pages if 'tradingview.com/chart'    in p.get('url','')]
+# קריאה ישירה מה-watchlist ש-brew כותב (REST) — לא מ-screener DOM שביר.
+# read_list מחזיר טיקרים נקיים (FR, לא NYSE:FR) — בדיוק מה ש-step2 צריך.
+COFFEEL_SYMS = read_list('CoffeeL') or []
+COFFEES_SYMS = read_list('CoffeeS') or []
+print(f"CoffeeL watchlist (REST): {len(COFFEEL_SYMS)} symbols")
+print(f"CoffeeS watchlist (REST): {len(COFFEES_SYMS)} symbols")
 
-def eval_js(ws, js, timeout=15):
-    ws.send(json.dumps({'id':1,'method':'Runtime.evaluate',
-                        'params':{'expression':js,'returnByValue':True,'awaitPromise':True}}))
-    ws.settimeout(timeout)
-    try:
-        while True:
-            msg = json.loads(ws.recv())
-            if msg.get('id')==1 and 'result' in msg:
-                return msg.get('result',{}).get('result',{}).get('value')
-    except: return None
+# הסרת מרקר ה-screener "R" (לא טיקר)
+COFFEEL_SYMS = [s for s in COFFEEL_SYMS if s != 'R']
+COFFEES_SYMS = [s for s in COFFEES_SYMS if s != 'R']
 
-READ_DOM_JS = """
-(function() {
-    var syms=[], seen={};
-    var sel='[class*="tickerCell"] [class*="ticker"],[class*="symbol-"],[data-field-key="name"] a';
-    document.querySelectorAll(sel).forEach(function(el){
-        var t=el.textContent.trim();
-        if(t && /^[A-Z]{1,5}$/.test(t) && !seen[t]){seen[t]=1;syms.push(t);}
-    });
-    if(syms.length===0){
-        document.querySelectorAll('[class*="apply-overflow-tooltip"]').forEach(function(el){
-            var t=el.textContent.trim();
-            if(t && /^[A-Z]{1,5}$/.test(t) && !seen[t]){seen[t]=1;syms.push(t);}
-        });
-    }
-    return JSON.stringify({count:syms.length,syms:syms});
-})()
-"""
-
-COFFEEL_SYMS = []
-COFFEES_SYMS = []
-
-screener_page = screener_pages[0] if screener_pages else None
-if screener_page:
-    ws = websocket.create_connection(screener_page['webSocketDebuggerUrl'])
-    
-    js_api = """
-(async function() {
-    var BASE = 'https://screener-storage.tradingview.com/screener-storage/api/v2/screens';
-    var r = await fetch(BASE+'/?screener_key=stock&version=9&limit=100', {credentials:'include'});
-    var list = await r.json();
-    var coffeeL = list.find(function(s){return s.title==='CoffeeL';});
-    var coffeeS = list.find(function(s){return s.title==='CoffeeS';});
-    return JSON.stringify({
-        coffeeL_id: coffeeL ? coffeeL.id : null,
-        coffeeS_id: coffeeS ? coffeeS.id : null,
-        all_titles: list.map(function(s){return s.title;})
-    });
-})()
-"""
-    r = eval_js(ws, js_api, 15)
-    ws.close()
-    
-    if r:
-        ids = json.loads(r)
-        COFFEEL_ID = ids.get('coffeeL_id') or 'OfYmLUqI'
-        COFFEES_ID = ids.get('coffeeS_id') or 'oBqGK3SJ'
-        print(f"CoffeeL ID: {COFFEEL_ID}, CoffeeS ID: {COFFEES_ID}")
-        
-        ws2 = websocket.create_connection(screener_page['webSocketDebuggerUrl'])
-        
-        for sid, name in [(COFFEEL_ID,'CoffeeL'), (COFFEES_ID,'CoffeeS')]:
-            ws2.send(json.dumps({'id':99,'method':'Page.navigate',
-                                 'params':{'url':f'https://www.tradingview.com/screener/{sid}/'}}))
-            time.sleep(10)
-            raw = eval_js(ws2, READ_DOM_JS, 10)
-            syms = json.loads(raw).get('syms',[]) if raw else []
-            print(f"{name}: {len(syms)} symbols")
-            if name == 'CoffeeL': COFFEEL_SYMS = syms
-            else: COFFEES_SYMS = syms
-        
-        ws2.close()
-
+# fallback ל-CSV רק אם הרשימה ריקה (למשל TV מנותק / רשימה ריקה)
 if not COFFEEL_SYMS:
     try:
         with open('C:/Users/nsyon/SCAN/LONG.CSV') as f:
