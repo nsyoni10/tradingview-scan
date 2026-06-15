@@ -120,7 +120,8 @@ def analyze(symbols):
             print(f'ERROR {symbol}: {e}')
     return results
 
-symbols = 'SAN,NSC,MOD,UDR,AM,ABVX,BRX,PSO,FR,LTH,MSM,NATL,AKR,CALY,DRH,PUMP,SEM,NVGS,NVRI,OLPX,FLTCF,RIOFF,VGZ,ALXO,ARRNF,MJNA,QEDN'.split(',')
+with open('C:/Users/nsyon/SCAN/_long_syms.json') as f:
+    symbols = json.load(f)
 results = analyze(symbols)
 with open('_trading_analysis_long.json', 'w') as f:
     json.dump(results, f, indent=2)
