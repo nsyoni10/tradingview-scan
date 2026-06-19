@@ -111,7 +111,9 @@ Add TOP 10 LONG + TOP 10 SHORT to DAYSCAN watchlist:
 Draw colored lines on charts:
   Run: C:\Users\nsyon\SCAN\tv_mark_charts_pivot.py
   Reads from: _top10_long.json / _top10_short.json
-  Red = Support, Green = Target, Blue = Resistance/52W
+  Red = Support, Green = Entry/Target, Blue = Resistance/52W,
+  Yellow(dashed) = גבוה/נמוך של אתמול (מ-Yahoo, הבר היומי המלא האחרון; סגירה הושמטה — חופפת לכניסה)
+  13 קווים לגרף (11 רמות + Yest High/Low); כיתוב בגודל fontsize 28 (~פי 2)
 
 ## Output files
 
