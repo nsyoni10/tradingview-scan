@@ -8,6 +8,28 @@ from brew import ensure_tv
 
 today = datetime.now().strftime("%d.%m.%Y")
 
+import ssl, datetime as _dt
+def fetch_prev_day(sym):
+    """גבוה/נמוך/סגירה של הבר היומי המלא האחרון (אתמול). מדלג על הבר של היום אם רץ תוך-יומי."""
+    try:
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{sym}?interval=1d&range=15d"
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        data = json.loads(urllib.request.urlopen(req, timeout=15, context=ctx).read())
+        res = data['chart']['result'][0]
+        ts = res['timestamp']
+        q = res['indicators']['quote'][0]
+        highs, lows, closes = q['high'], q['low'], q['close']
+        # "אתמול": אם הבר האחרון הוא של היום (UTC) קח -2, אחרת -1
+        last_date = _dt.datetime.utcfromtimestamp(ts[-1]).date()
+        idx = -2 if last_date == _dt.datetime.utcnow().date() else -1
+        while idx >= -len(closes) and (highs[idx] is None or lows[idx] is None or closes[idx] is None):
+            idx -= 1
+        return {'high': round(highs[idx], 2), 'low': round(lows[idx], 2), 'close': round(closes[idx], 2)}
+    except Exception as e:
+        print(f"  prev_day {sym}: ERR {e}")
+        return None
+
 # Read TOP 10 from JSON files
 try:
     with open("C:/Users/nsyon/SCAN/_top10_long.json") as f:
@@ -126,6 +148,12 @@ for s in stocks:
     if s.get('w52_low'):
         lines.append({'price': s['w52_low'], 'label': f"52W Low ${s['w52_low']}", 'color': '#185FA5'})
 
+    # Yellow dashed lines — אתמול: גבוה / נמוך (סגירה הוסרה — חופפת לנקודת הכניסה)
+    pd = fetch_prev_day(sym)
+    if pd:
+        lines.append({'price': pd['high'], 'label': f"Yest High ${pd['high']}", 'color': '#FFD700', 'dash': True})
+        lines.append({'price': pd['low'],  'label': f"Yest Low ${pd['low']}",   'color': '#FFD700', 'dash': True})
+
     if not lines:
         print(f"  SKIP: no levels for {sym}")
         continue
@@ -136,8 +164,9 @@ for s in stocks:
         price = line['price']
         label = line['label']
         color = line['color']
+        style = 2 if line.get('dash') else 0   # 2=dashed, 0=solid
         js_lines += f"""
-    chart.createShape({{price:{price}}}, {{shape:'horizontal_line', text:'{label}', overrides:{{linecolor:'{color}',linewidth:2,showLabel:true,textcolor:'{color}'}}}});"""
+    chart.createShape({{price:{price}}}, {{shape:'horizontal_line', text:'{label}', overrides:{{linecolor:'{color}',linewidth:2,linestyle:{style},showLabel:true,textcolor:'{color}',fontsize:28}}}});"""
 
     result = run_js(f"""
 (function(){{
