@@ -11,6 +11,12 @@ description: "DayScan20 — סריקה יומית. קורא CoffeeL/CoffeeS, מ�
 כל הסקריפטים מפעילים את TradingView Desktop לבד עם CDP (port 9222) דרך `ensure_tv` אם אינו רץ.
 לאימות בלבד: `Invoke-RestMethod http://localhost:9222/json | Where-Object { $_.url -like "*tradingview*" }`
 
+## דרישה מקדימה — אכלוס CoffeeL/CoffeeS
+לפני dayscan20, הרשימות צריכות מועמדים — דרך `brew` (ראה [[brew-new-sources-wip]]):
+- CoffeeL (לונג): `brew Marketaux`, `brew StockTwits`, `brew Gainers`, `brew day_gainers`.
+- CoffeeS (שורט): `brew Losers`, `brew day_losers`.
+אם צד ריק → אין מועמדים לאותו צד (tv_score יבחר 0). לאיזון: לאכלס את שני הצדדים.
+
 ## Step 1 — ניקוד ובחירה (tv_score.py)
 Run: `python C:\Users\nsyon\SCAN\tv_score.py`
 
