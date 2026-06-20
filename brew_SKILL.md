@@ -6,6 +6,7 @@ description: "מנהל את watchlists CoffeeL (לונג) ו-CoffeeS (שורט) 
 ## מתי להשתמש
 - כשהמשתמש כותב: `brew clean`, `brew cleanL`, `brew cleanS`, `brew demoL`, `brew demoS`
 - כשהמשתמש כותב: `brew copy2L <שם>`, `brew copy2S <שם>`
+- כשהמשתמש כותב מקור חדשות/סקרינר: `brew StockTwits`, `brew Marketaux`, `brew BenzingaNews`, `brew Gainers`, `brew Losers`, `brew day_gainers`, `brew day_losers`, `brew small_cap_gainers`
 - לפני הרצת `dayscan_pivot` — כדי לאכלס את CoffeeL / CoffeeS
 
 ---
@@ -35,6 +36,15 @@ Start-Sleep -Seconds 12
 | `brew demoS` | `python C:\Users\nsyon\SCAN\brew.py demoS` | מוסיף Yahoo day_losers → CoffeeS |
 | `brew copy2L <שם>` | `python C:\Users\nsyon\SCAN\brew.py copy2L <שם>` | מעתיק ליסט → CoffeeL |
 | `brew copy2S <שם>` | `python C:\Users\nsyon\SCAN\brew.py copy2S <שם>` | מעתיק ליסט → CoffeeS |
+| `brew day_gainers` | `python C:\Users\nsyon\SCAN\brew.py day_gainers` | Yahoo day_gainers → CoffeeL |
+| `brew day_losers` | `python C:\Users\nsyon\SCAN\brew.py day_losers` | Yahoo day_losers → CoffeeS |
+| `brew small_cap_gainers` | `python C:\Users\nsyon\SCAN\brew.py small_cap_gainers` | Yahoo small-cap gainers → CoffeeL |
+| `brew Gainers` | `python C:\Users\nsyon\SCAN\brew.py Gainers` | Benzinga gainers → CoffeeL |
+| `brew Losers` | `python C:\Users\nsyon\SCAN\brew.py Losers` | Benzinga losers → CoffeeS |
+| `brew StockTwits` | `python C:\Users\nsyon\SCAN\brew.py StockTwits` | StockTwits trending → פיצול Chg → CoffeeL/CoffeeS |
+| `brew BenzingaNews` | `python C:\Users\nsyon\SCAN\brew.py BenzingaNews` | Benzinga news → פיצול Chg → CoffeeL/CoffeeS |
+| `brew Marketaux` | `python C:\Users\nsyon\SCAN\brew.py Marketaux` | Marketaux news → פיצול **סנטימנט** → CoffeeL/CoffeeS |
+| `brew help` | `python C:\Users\nsyon\SCAN\brew.py help` | מציג טבלת HTML של כל הפקודות (נכתבת ל-`brew_help.html` ונפתחת בדפדפן) |
 
 ---
 

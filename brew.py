@@ -604,6 +604,127 @@ def stocktwits():
     print("\n✅ brew StockTwits הושלם.")
 
 
+def marketaux():
+    """brew Marketaux — חדשות Marketaux (סנטימנט) → רשימת Marketaux → פיצול לפי סנטימנט:
+    sentiment_score חיובי → CoffeeL, שלילי → CoffeeS.
+    פונקציה עצמאית: קוראת לפונקציות קיימות (ensure_tv/qualify_tickers/set_list/sanitize_list/
+    refresh_ui) אך אינה משנה אף אחת מהן. דורשת watchlist בשם 'Marketaux' קיים ב-TradingView."""
+    TOKEN = '7bmudbr2ip3IlScoTLAPlPOucVGRNfLwmEfKYVXv'
+    LIST = 'Marketaux'
+    PAGES = 10  # 10 קריאות API (tier חינמי = 100/יום)
+    H = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+
+    if not ensure_tv():
+        print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+        return
+
+    # ── שלב 1: משיכת חדשות + מיצוע sentiment_score לכל מניית US ──
+    print(f"\n══ משיכת חדשות מ-Marketaux ({PAGES} עמודים) ══")
+    scores = {}
+    for pg in range(1, PAGES + 1):
+        url = ('https://api.marketaux.com/v1/news/all?countries=us&filter_entities=true'
+               '&language=en&limit=3&page=%d&api_token=%s' % (pg, TOKEN))
+        try:
+            data = requests.get(url, headers=H, verify=False, timeout=20).json().get('data', [])
+        except Exception as e:
+            print(f"  עמוד {pg}: שגיאה {e!r}")
+            continue
+        if not data:
+            break
+        for art in data:
+            for e in art.get('entities', []):
+                if e.get('type') != 'equity' or e.get('country') != 'us':
+                    continue
+                sc = e.get('sentiment_score')
+                sym = e.get('symbol')
+                if sc is None or not sym:
+                    continue
+                scores.setdefault(sym, []).append(sc)
+    if not scores:
+        print("אין נתונים מ-Marketaux — עוצר.")
+        return
+    avg = {s: sum(v) / len(v) for s, v in scores.items()}
+    longs = sorted([s for s, v in avg.items() if v > 0], key=lambda s: -avg[s])
+    shorts = sorted([s for s, v in avg.items() if v < 0], key=lambda s: avg[s])
+    print(f"  נמצאו {len(avg)} מניות | {len(longs)} חיובי→L | {len(shorts)} שלילי→S")
+
+    # ── שלב 2: פתרון בורסה (bare → EXCHANGE:TICKER) ──
+    qlong = qualify_tickers(longs)
+    qshort = qualify_tickers(shorts)
+
+    # ── שלב 3: כתיבת כל המניות לרשימת Marketaux (רשומה) ──
+    res = set_list(LIST, qlong + qshort)
+    print(f"  רשימת {LIST}: נכתבו {len(res.get('stored', []))} | status {res.get('status')} | err {res.get('err')}")
+
+    # ── שלב 4: כתיבת Marketaux.html (רשומה ויזואלית) ──
+    import html as _html
+    rows = "".join(
+        "<tr><td>{}</td><td>{}</td><td>{:+.3f}</td></tr>".format(
+            _html.escape(s), 'L' if avg[s] > 0 else ('S' if avg[s] < 0 else '—'), avg[s]
+        ) for s in sorted(avg, key=lambda s: -avg[s]))
+    doc = ('<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="UTF-8">'
+           '<title>Marketaux</title><style>'
+           'body{font-family:Arial;color:#1a4fbf;font-size:13px;padding:6px 10px;background:#fff}'
+           '.box{max-width:25%;min-width:240px}table{border-collapse:collapse;width:100%}'
+           'th,td{border:1px solid #c5d2f0;padding:3px 6px;text-align:right}'
+           'th{background:#1a4fbf;color:#fff}tr:nth-child(even) td{background:#eef3fb}'
+           '</style></head><body><div class="box">'
+           '<p><b>Marketaux — סנטימנט (' + str(len(avg)) + ')</b></p>'
+           '<table><tr><th>symbol</th><th>side</th><th>sentiment</th></tr>' + rows +
+           '</table></div></body></html>')
+    with open('Marketaux.html', 'w', encoding='utf-8') as f:
+        f.write(doc)
+    print("  ✅ נשמר Marketaux.html")
+
+    # ── שלב 5: פיצול לפי סנטימנט → CoffeeL / CoffeeS (REST union, inline) ──
+    def append_into(name, add):
+        if not add:
+            return {'status': 'skip', 'total': 0}
+        pages = json.loads(urllib.request.urlopen('http://localhost:9222/json').read())
+        page = next(p for p in pages if 'tradingview.com' in p.get('url', ''))
+        ws = websocket.create_connection(page['webSocketDebuggerUrl'], timeout=20, header={'Origin': 'http://localhost'})
+        mid = [1]
+        def run_js(code, await_promise=False):
+            m = mid[0]; mid[0] += 1
+            ws.send(json.dumps({'id': m, 'method': 'Runtime.evaluate', 'params': {'expression': code, 'returnByValue': True, 'awaitPromise': await_promise}}))
+            for _ in range(120):
+                r = json.loads(ws.recv())
+                if r.get('id') == m:
+                    return r.get('result', {}).get('result', {}).get('value', '')
+            return 'timeout'
+        raw = run_js("""
+(async function(){
+  var lists = await (await fetch('/api/v1/symbols_list/custom/',{credentials:'include'})).json();
+  var T = lists.find(function(l){ return l.name === '""" + name + """'; });
+  if(!T) return JSON.stringify({err:'""" + name + """_not_found'});
+  var add = """ + json.dumps(add) + """;
+  var set = {}; (T.symbols||[]).forEach(function(x){set[x]=1;});
+  add.forEach(function(x){ set[x]=1; });
+  var merged = Object.keys(set);
+  var r = await fetch('/api/v1/symbols_list/custom/'+T.id+'/replace/?unsafe=true',{
+    method:'POST', credentials:'include',
+    headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},
+    body: JSON.stringify(merged)
+  });
+  return JSON.stringify({status:r.status, total:merged.length});
+})()
+""", await_promise=True)
+        ws.close()
+        try:
+            return json.loads(raw)
+        except Exception:
+            return {'err': 'parse', 'raw': raw}
+
+    print(f"\n══ פיצול לפי סנטימנט → CoffeeL / CoffeeS ══")
+    rl = append_into('CoffeeL', qlong)
+    rs = append_into('CoffeeS', qshort)
+    print(f"  CoffeeL: {rl} | CoffeeS: {rs}")
+    sanitize_list('CoffeeL')
+    sanitize_list('CoffeeS')
+    refresh_ui('CoffeeL')
+    print("\n✅ brew Marketaux הושלם.")
+
+
 def day_gainers():
     """brew day_gainers — סקיל-איסוף LONG מ-Yahoo day_gainers.
     1) מוודא תקשורת ל-TV (מפעיל אם צריך)
@@ -891,25 +1012,47 @@ def help():
         ('clean',            'מנקה CoffeeL + CoffeeS'),
         ('day_gainers',      'Yahoo day_gainers  →  dw_skill_gainers  →  CoffeeL'),
         ('StockTwits',       'StockTwits NASDAQ/NYSE → StockTwits → פיצול Chg → CoffeeL/CoffeeS'),
+        ('Marketaux',        'Marketaux news (סנטימנט) → Marketaux → פיצול סנטימנט → CoffeeL/CoffeeS'),
         ('day_losers',       'Yahoo day_losers   →  dw_skill_losers   →  CoffeeS'),
         ('small_cap_gainers','Yahoo small_cap_gainers  →  dw_skill_smallcap  →  CoffeeL'),
         ('Gainers',          'Benzinga gainers  →  dw_skill_bz_gainers  →  CoffeeL'),
         ('Losers',           'Benzinga losers   →  dw_skill_bz_losers   →  CoffeeS'),
         ('BenzingaNews',     'Benzinga news → BenzingaNews → פיצול Chg → CoffeeL/CoffeeS'),
     ]
-    w = max(len(r[0]) for r in rows)
-    sep = '+' + '-'*(w+2) + '+' + '-'*52 + '+'
-    print(sep)
-    print(f"| {'פרמטר':<{w}} | {'מה עושה':<50} |")
-    print(sep)
-    for param, desc in rows:
-        print(f"| {param:<{w}} | {desc:<50} |")
-    print(sep)
+    import os, html as _html
+    body = "".join(
+        f"<tr><td><code>{_html.escape(p)}</code></td><td>{_html.escape(d)}</td></tr>"
+        for p, d in rows)
+    doc = (
+        '<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="UTF-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>brew — פקודות</title><style>'
+        'html,body{margin:0;padding:0;background:#fff}'
+        'body{font-family:Arial,sans-serif;color:#1a4fbf;font-size:13px;padding:6px 10px}'
+        '.box{max-width:25%;min-width:240px}'
+        'table{border-collapse:collapse;width:100%;margin-top:4px}'
+        'th,td{border:1px solid #c5d2f0;padding:3px 6px;text-align:right}'
+        'th{background:#1a4fbf;color:#fff}'
+        'tr:nth-child(even) td{background:#eef3fb}'
+        'code{direction:ltr;background:#eef3fb;padding:1px 3px;border-radius:3px}'
+        '</style></head><body><div class="box">'
+        '<p><b>brew — פקודות זמינות</b></p>'
+        '<table><tr><th>פקודה</th><th>מה עושה</th></tr>'
+        + body + '</table></div></body></html>')
+    path = r'C:\Users\nsyon\SCAN\brew_help.html'
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(doc)
+    print(f"✅ נכתב {path} — נפתח בדפדפן")
+    try:
+        os.startfile(path)
+    except Exception as e:
+        print(f"  (פתח ידנית — לא נפתח אוטומטית: {e})")
 
 
 _FUNCS = {'clean': clean, 'cleanL': cleanL, 'cleanS': cleanS, 'demoL': demoL, 'demoS': demoS,
           'day_gainers': day_gainers,
           'StockTwits': stocktwits,
+          'Marketaux': marketaux,
           'small_cap_gainers': small_cap_gainers,
           'Gainers': bz_gainers,
           'day_losers': day_losers,
