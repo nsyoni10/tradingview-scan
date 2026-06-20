@@ -33,6 +33,16 @@ def word(v):
     return 'Strong Sell'
 
 
+def analyst_word(mark):
+    """המלצת אנליסטים מ-recommendation_mark (1=Strong Buy … 5=Strong Sell)."""
+    if not mark: return '—'
+    if mark <= 1.5: return 'Strong Buy'
+    if mark <= 2.5: return 'Buy'
+    if mark <= 3.5: return 'Hold'
+    if mark <= 4.5: return 'Sell'
+    return 'Strong Sell'
+
+
 def read_list_full(name):
     """קורא watchlist ומחזיר סמלים מלאים EXCHANGE:TICKER (בלי לקצץ בורסה)."""
     pages = json.loads(urllib.request.urlopen('http://localhost:9222/json').read())
@@ -129,6 +139,7 @@ def main():
         out = []
         for s, sc in rows[:10]:
             out.append({'symbol': s.split(':')[-1], 'bull5': sc['bull5'], 'price': sc['price'],
+                        'analyst': analyst_word(sc['mark']),
                         'w52_high': sc['w52_high'], 'w52_low': sc['w52_low'],
                         'm_high': sc['m_high'], 'm_low': sc['m_low'],
                         'w_high': sc['w_high'], 'w_low': sc['w_low']})

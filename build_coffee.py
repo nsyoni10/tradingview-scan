@@ -45,11 +45,11 @@ def load(path):
 long_data = load('C:/Users/nsyon/SCAN/_top10_long.json')
 short_data = load('C:/Users/nsyon/SCAN/_top10_short.json')
 
-field_he = {'symbol': 'טיקר', 'bull5': 'ציון', 'price': 'מחיר',
+field_he = {'symbol': 'טיקר', 'bull5': 'ציון', 'price': 'מחיר', 'analyst': 'אנליסטים',
             'w52_high': '52ש גבוה', 'w52_low': '52ש נמוך',
             'm_high': 'חודשי גבוה', 'm_low': 'חודשי נמוך',
             'w_high': 'שבועי גבוה', 'w_low': 'שבועי נמוך'}
-COLS = ['symbol', 'bull5', 'price', 'w52_high', 'w52_low', 'm_high', 'm_low', 'w_high', 'w_low']
+COLS = ['symbol', 'bull5', 'price', 'analyst', 'w52_high', 'w52_low', 'm_high', 'm_low', 'w_high', 'w_low']
 
 def score_color(s):
     if s is None: return '#888'
@@ -75,6 +75,10 @@ def build_table(data, title, color):
                 cells += f'<td dir="ltr" style="font-weight:bold;color:{score_color(val)};text-align:center">{sv}</td>'
             elif f == 'price':
                 cells += f'<td dir="ltr">${val}</td>'
+            elif f == 'analyst':
+                ac = {'Strong Buy': '#00ff88', 'Buy': '#00cc66', 'Hold': '#ffcc00',
+                      'Sell': '#ff6666', 'Strong Sell': '#ff4444'}.get(val, '#888')
+                cells += f'<td dir="ltr" style="color:{ac};font-weight:bold;text-align:center">{val}</td>'
             else:
                 v = f'${val}' if isinstance(val, (int, float)) else val
                 cells += f'<td dir="ltr">{v}</td>'
@@ -108,7 +112,7 @@ html = f'''<!DOCTYPE html>
 <title>☕ Coffee — {now}</title>
 <style>
 *{{box-sizing:border-box;margin:0;padding:0}}
-body{{font-family:Segoe UI,Arial,sans-serif;background:#0d0d1a;color:#e0e0e0;padding:24px;direction:rtl}}
+body{{font-family:Segoe UI,Arial,sans-serif;background:#0d0d1a;color:#e0e0e0;padding:16px;direction:rtl;max-width:930px;margin:0 auto}}
 .C{{background:#12122a;border-radius:14px;padding:20px 24px;margin-bottom:20px}}
 .ST{{font-size:16px;color:#8888cc;font-weight:bold;margin-bottom:14px;border-bottom:1px solid #333;padding-bottom:6px}}
 .metrics{{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}}
@@ -118,8 +122,8 @@ body{{font-family:Segoe UI,Arial,sans-serif;background:#0d0d1a;color:#e0e0e0;pad
 .ml{{font-size:14px;color:#e0e0e0;margin-top:2px;font-weight:bold}}
 .table-wrap{{overflow-x:auto;max-width:100%}}
 table{{width:100%;border-collapse:collapse}}
-th{{background:#1e1e3a;color:#8888cc;padding:10px 14px;text-align:right;font-size:12px;border-bottom:1px solid #333}}
-td{{padding:10px 14px;border-bottom:1px solid #1a1a2a;font-size:13px;text-align:right}}
+th{{background:#1e1e3a;color:#8888cc;padding:8px 12px;text-align:right;font-size:12px;border-bottom:1px solid #333;white-space:nowrap}}
+td{{padding:8px 12px;border-bottom:1px solid #1a1a2a;font-size:13px;text-align:right;white-space:nowrap}}
 tr:hover td{{background:#1a1a2a}}
 p{{color:#ccc;font-size:13px;line-height:1.8;margin-bottom:8px}}
 </style>
