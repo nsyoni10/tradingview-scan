@@ -117,42 +117,34 @@ for s in stocks:
 
     time.sleep(2)
 
-    # Build lines from the stock data
+    # Build lines — 9 קווים אובייקטיביים בלבד. אפס המצאה, אפס hardcode.
+    # 52W / חודשי / שבועי — מ-TradingView (נכתבו ע"י tv_score). אתמול — מ-Yahoo.
     lines = []
 
-    # Red lines — Support
-    if s.get('s_near'):
-        lines.append({'price': s['s_near'], 'label': f"Support Near ${s['s_near']}", 'color': '#D85A30'})
-    if s.get('s_strong'):
-        lines.append({'price': s['s_strong'], 'label': f"Support Strong ${s['s_strong']}", 'color': '#D85A30'})
-    if s.get('s_main'):
-        lines.append({'price': s['s_main'], 'label': f"Support Main ${s['s_main']}", 'color': '#D85A30'})
-
-    # Green lines — Target/Entry
-    if s.get('r_near'):
-        lines.append({'price': s['r_near'], 'label': f"R Near ${s['r_near']}", 'color': '#1D9E75'})
-    if s.get('entry_long_agg'):
-        lines.append({'price': s['entry_long_agg'], 'label': f"Entry Aggressive ${s['entry_long_agg']}", 'color': '#1D9E75'})
-    if s.get('entry_long_con'):
-        lines.append({'price': s['entry_long_con'], 'label': f"Entry Conservative ${s['entry_long_con']}", 'color': '#1D9E75'})
-    if s.get('short_target'):
-        lines.append({'price': s['short_target'], 'label': f"Short Target ${s['short_target']}", 'color': '#1D9E75'})
-    if s.get('short_opp'):
-        lines.append({'price': s['short_opp'], 'label': f"Short Entry ${s['short_opp']}", 'color': '#1D9E75'})
-
-    # Blue lines — Resistance, 52W
-    if s.get('r_upper'):
-        lines.append({'price': s['r_upper'], 'label': f"R Upper ${s['r_upper']}", 'color': '#185FA5'})
+    # 52W גבוה / נמוך — כחול
     if s.get('w52_high'):
         lines.append({'price': s['w52_high'], 'label': f"52W High ${s['w52_high']}", 'color': '#185FA5'})
     if s.get('w52_low'):
         lines.append({'price': s['w52_low'], 'label': f"52W Low ${s['w52_low']}", 'color': '#185FA5'})
 
-    # Yellow dashed lines — אתמול: גבוה / נמוך (סגירה הוסרה — חופפת לנקודת הכניסה)
+    # חודשי גבוה / נמוך — כתום
+    if s.get('m_high'):
+        lines.append({'price': s['m_high'], 'label': f"Month High ${s['m_high']}", 'color': '#D88A30'})
+    if s.get('m_low'):
+        lines.append({'price': s['m_low'], 'label': f"Month Low ${s['m_low']}", 'color': '#D88A30'})
+
+    # שבועי גבוה / נמוך — ירוק
+    if s.get('w_high'):
+        lines.append({'price': s['w_high'], 'label': f"Week High ${s['w_high']}", 'color': '#1D9E75'})
+    if s.get('w_low'):
+        lines.append({'price': s['w_low'], 'label': f"Week Low ${s['w_low']}", 'color': '#1D9E75'})
+
+    # אתמול: גבוה / נמוך / סגירה — צהוב מקווקו (Yahoo)
     pd = fetch_prev_day(sym)
     if pd:
-        lines.append({'price': pd['high'], 'label': f"Yest High ${pd['high']}", 'color': '#FFD700', 'dash': True})
-        lines.append({'price': pd['low'],  'label': f"Yest Low ${pd['low']}",   'color': '#FFD700', 'dash': True})
+        lines.append({'price': pd['high'],  'label': f"Yest High ${pd['high']}",  'color': '#FFD700', 'dash': True})
+        lines.append({'price': pd['low'],   'label': f"Yest Low ${pd['low']}",    'color': '#FFD700', 'dash': True})
+        lines.append({'price': pd['close'], 'label': f"Yest Close ${pd['close']}", 'color': '#FFD700', 'dash': True})
 
     if not lines:
         print(f"  SKIP: no levels for {sym}")
