@@ -25,8 +25,9 @@ start C:\Users\nsyon\SCAN\coffee_pivot.html
 ## הסקריפט מייצר קובץ אחד עם:
 - 6 מדדים: S&P, QQQ, VIX, נפט, זהב, אגח 10Y (טרי מ-Yahoo)
 - 4 חוזים עתידיים: ES, NQ, YM, RTY
-- **TOP LONG** — מ-`_top10_long.json`: טיקר, ציון אובייקטיבי ±5, מחיר, ו-6 רמות (52W/חודשי/שבועי גבוה/נמוך)
+- **TOP LONG** — מ-`_top10_long.json`: טיקר, ציון אובייקטיבי ±5, מחיר, המלצת אנליסטים (Strong Buy…Strong Sell), ו-6 רמות (52W/חודשי/שבועי גבוה/נמוך)
 - **TOP SHORT** — מ-`_top10_short.json`: אותם שדות
+- רוחב: max-width 930px, טבלאות עם גלילה אופקית.
 
 ## תלויות:
 - `_top10_long.json` / `_top10_short.json` — מ-dayscan20 (tv_score).
