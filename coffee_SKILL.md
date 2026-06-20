@@ -1,36 +1,37 @@
 ---
 name: coffee
-description: "☕ Coffee — סריקת בוקר יומית. מביא מדדי שוק (S&P, QQQ, VIX, נפט, זהב, אגח 10Y), חוזים עתידיים (ES, NQ, YM, RTY), מריץ morning-note, ומציג טבלאות TOP LONG/SHORT מ-dayscan_pivot עם כל השדות והציונים. הפעל כאשר המשתמש כותב: coffee, קופי, סקירת בוקר."
+description: "☕ Coffee — סריקת בוקר יומית. מביא מדדי שוק (S&P, QQQ, VIX, נפט, זהב, אגח 10Y), חוזים עתידיים (ES, NQ, YM, RTY), ומציג טבלאות TOP LONG/SHORT עם הציון האובייקטיבי (±5) מ-tv_score. הפעל כאשר המשתמש כותב: coffee, קופי, סקירת בוקר."
 ---
 
 # ☕ Coffee — סריקת בוקר
 
-## הרץ:
-cd C:\Users\nsyon\SCAN
-python build_coffee.py
+## עיקרון
+**הכל אובייקטיבי — אפס hardcode, אפס morning-note מומצא.** מדדי שוק/חוזים מ-Yahoo (טרי);
+מניות מ-`_top10` של tv_score (TradingView). כל מספר נמשך מ-API.
 
+## דרישה מקדימה
+שהרצה עדכנית של **dayscan20** (tv_score) קיימת — היא מייצרת `_top10_long/short.json`.
+אם הם ישנים, coffee יציג מניות ישנות. הרץ dayscan20 קודם לתמונה עדכנית.
+
+## הרץ:
+```
+python C:\Users\nsyon\SCAN\build_coffee.py
+```
 ## פתח בדפדפן:
+```
 start C:\Users\nsyon\SCAN\coffee_pivot.html
+```
 
 ## הסקריפט מייצר קובץ אחד עם:
-- 6 מדדים: S&P, QQQ, VIX, נפט, זהב, אגח 10Y
+- 6 מדדים: S&P, QQQ, VIX, נפט, זהב, אגח 10Y (טרי מ-Yahoo)
 - 4 חוזים עתידיים: ES, NQ, YM, RTY
-- Morning Note — סיכום בוקר עם כותרת ראשית, התפתחויות לילה, אירועים, רעיונות מסחר
-- TOP LONG — כל השדות מ-trading-analysis + ציון
-  - ה-TOP 10 שנבחרו (מ-_top10_long.json) מופיעים ראשונים לפי סדר הבחירה
-  - שורות TOP 10 מוצגות בצבע צהוב
-- TOP SHORT — כל השדות מ-trading-analysis + ציון
-  - ה-TOP 10 שנבחרו (מ-_top10_short.json) מופיעים ראשונים לפי סדר הבחירה
-  - שורות TOP 10 מוצגות בצבע צהוב
-- כותרות עמודות מיושרות לצד ימין (RTL)
-- הערות ריצה מ-dayscan_pivot
+- **TOP LONG** — מ-`_top10_long.json`: טיקר, ציון אובייקטיבי ±5, מחיר, ו-6 רמות (52W/חודשי/שבועי גבוה/נמוך)
+- **TOP SHORT** — מ-`_top10_short.json`: אותם שדות
 
 ## תלויות:
-- _trading_analysis_long.json (מ-dayscan_pivot שלב 2)
-- _trading_analysis_short.json (מ-dayscan_pivot שלב 2)
-- _top10_long.json (מ-dayscan_pivot שלב 3)
-- _top10_short.json (מ-dayscan_pivot שלב 3)
-- dayscan_pivot_notes.html (מ-dayscan_pivot שלב 4)
+- `_top10_long.json` / `_top10_short.json` — מ-dayscan20 (tv_score).
 
-## הערה:
-הגרסה הישנה שמורה כ-coffee_old_SKILL.md ומריצה coffee_news.py → coffee.html
+## הוצא משימוש
+- ה-morning-note המומצא (חדשות hardcoded) הוסר — היה לא אובייקטיבי.
+- כבר לא קורא מ-`_trading_analysis_*.json` או `dayscan_pivot_notes.html` (הפייפליין הישן).
+- גיבוי הגרסה הקודמת: `build_coffee.py.bak_before_objective`.
