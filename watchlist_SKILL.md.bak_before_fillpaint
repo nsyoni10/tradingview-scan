@@ -1,0 +1,51 @@
+---
+name: watchlist
+description: "watchlist — כלי גנרי לרשימות מעקב ב-TradingView, מקבל שם רשימה כפרמטר. clean <name>: מנקה את הציורים מכל גרפי הרשימה ואז *מרוקן* את הרשימה (כמו cleandayscan — נשארת קיימת). draw <name>: מצייר על כל גרפי הרשימה את 5 קבוצות הרמות (בדיוק כמו preMarketGaps). הפעל כאשר המשתמש כותב: watchlist clean <name>, watchlist draw <name>."
+---
+
+## עיקרון מנחה
+**גנרי, אפס כפילות קשיחה.** הפונקציות מקבלות שם watchlist כפרמטר וקוראות את הסמלים מהרשימה החיה ב-TradingView (`brew.read_list(name)`). זו הגרסה המוכללת של `preMarketGaps` — אותו ציור בדיוק, רק שהשם הוא ארגומנט.
+
+## תלות מקדימה — TradingView Desktop
+הסקריפטים מפעילים את TradingView Desktop לבד עם CDP (port 9222) דרך `brew.ensure_tv` אם אינו רץ.
+
+---
+
+## פונקציה `clean <name>`
+Run: `python C:\Users\nsyon\SCAN\wl_clean.py <WATCHLIST_NAME>`
+
+1. `read_list(name)` — קריאת הסמלים שברשימה.
+2. ניקוי ציורים מכל גרף (`removeAllShapes` + שמירה) — **תחילה**.
+3. **ריקון** הרשימה דרך `brew.clean_list(name)` (REST `replace` עם `[]`, כמו cleandayscan) — הרשימה **נשארת קיימת**, רק מתרוקנת.
+4. אימות: בודק שהרשימה קיימת וריקה (`count_0`), ומדווח / אזהרה אם לא.
+
+## פונקציה `draw <name>`
+Run: `python C:\Users\nsyon\SCAN\wl_draw.py <WATCHLIST_NAME>`
+
+קורא `read_list(name)` ומצייר על כל גרף את 5 הקבוצות (כיתוב fontsize 28) — **זהה ל-preMarketGaps**:
+
+| קבוצה | קווים | צבע | מקור |
+|---|---|---|---|
+| אתמול | גבוה / נמוך | צהוב (מקווקו) | Yahoo daily |
+| פרה-מרקט | גבוה / נמוך | לבן | Yahoo includePrePost — **מדולג אם אין נתוני טרום-מסחר** |
+| שבועי | גבוה / נמוך | ירוק | TradingView scanner |
+| 52 שבועות | גבוה / נמוך | סגול | TradingView scanner |
+| חודשי | גבוה / נמוך | שחור | TradingView scanner |
+
+---
+
+## דוגמאות הפעלה
+- `watchlist draw preMarketGaps` → מצייר על כל מניות רשימת preMarketGaps.
+- `watchlist clean preMarketGaps` → מנקה ציורים ומרוקן את רשימת preMarketGaps (נשארת קיימת).
+
+## קבצים
+| קובץ | תפקיד |
+|---|---|
+| `wl_clean.py` | `clean <name>` — ניקוי גרפים + ריקון הרשימה (clean_list) |
+| `wl_draw.py` | `draw <name>` — ציור 5 קבוצות רמות |
+
+## תלויות
+`wl_*.py` תלויים ב-`brew.py` (`ensure_tv`, `read_list`, `qualify_tickers`) ו-`tv_switch_dayscan.py` (`connect_tv`) — חייבים להישאר ב-`C:\Users\nsyon\SCAN`.
+
+## הערה — תיקון סקילים קיימים (שלב הבא, לא בוצע)
+בעתיד: `preMarketGaps clean`, `cleandayscan` ו-`dayscan20` יקראו ל-`watchlist` במקום לוגיקת ניקוי/ציור משוכפלת משלהם.

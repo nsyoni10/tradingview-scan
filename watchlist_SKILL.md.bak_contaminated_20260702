@@ -1,0 +1,65 @@
+---
+name: watchlist
+description: "watchlist — כלי גנרי לרשימות מעקב ב-TradingView, מקבל שם רשימה כפרמטר. clean <name>: מנקה ציורים מכל גרפי הרשימה ואז *מרוקן* את הרשימה (נשארת קיימת). fill <name> <symbols>: מאכלס את הרשימה בסמלים. paint <name>: מצייר על כל גרפי הרשימה 5 קבוצות רמות. draw <name> <symbols>: עוטפת — fill ואז paint. הפעל כאשר המשתמש כותב: watchlist clean/fill/paint/draw <name>."
+---
+
+## עיקרון מנחה
+**גנרי, אפס כפילות קשיחה.** הפונקציות מקבלות שם watchlist כפרמטר וקוראות את הסמלים מהרשימה החיה ב-TradingView (`brew.read_list(name)`). זו הגרסה המוכללת של `preMarketGaps` — אותו ציור בדיוק, רק שהשם הוא ארגומנט.
+
+## תלות מקדימה — TradingView Desktop
+הסקריפטים מפעילים את TradingView Desktop לבד עם CDP (port 9222) דרך `brew.ensure_tv` אם אינו רץ.
+
+---
+
+## פונקציה `clean <name>`
+Run: `python C:\Users\nsyon\SCAN\wl_clean.py <WATCHLIST_NAME>`
+
+1. `read_list(name)` — קריאת הסמלים שברשימה.
+2. ניקוי ציורים מכל גרף (`removeAllShapes` + שמירה) — **תחילה**.
+3. **ריקון** הרשימה דרך `brew.clean_list(name)` (REST `replace` עם `[]`, כמו cleandayscan) — הרשימה **נשארת קיימת**, רק מתרוקנת.
+4. אימות: בודק שהרשימה קיימת וריקה (`count_0`), ומדווח / אזהרה אם לא.
+
+## פונקציה `fill <name> <symbols>`
+Run: `python C:\Users\nsyon\SCAN\wl_fill.py <WATCHLIST_NAME> <SYM1> <SYM2> ...`
+
+מאכלס את הרשימה בסמלים דרך brew: `ensure_tv` → `qualify_tickers` → `set_list` → `sanitize_list` → `refresh_ui`. (ה-`refresh_ui` חיוני כדי שהפאנל יציג את הסמלים.)
+
+## פונקציה `paint <name>`
+Run: `python C:\Users\nsyon\SCAN\wl_paint.py <WATCHLIST_NAME>`
+
+קורא `read_list(name)` ומצייר על כל גרף את 5 הקבוצות (כיתוב fontsize 28) — **זהה ל-preMarketGaps**:
+
+| קבוצה | קווים | צבע | מקור |
+|---|---|---|---|
+| אתמול | גבוה / נמוך | צהוב (מקווקו) | Yahoo daily |
+| פרה-מרקט | גבוה / נמוך | לבן | Yahoo includePrePost — **מדולג אם אין נתוני טרום-מסחר** |
+| שבועי | גבוה / נמוך | ירוק | TradingView scanner |
+| 52 שבועות | גבוה / נמוך | סגול | TradingView scanner |
+| חודשי | גבוה / נמוך | שחור | TradingView scanner |
+
+## פונקציה `draw <name> <symbols>` (עוטפת)
+Run: `python C:\Users\nsyon\SCAN\wl_draw.py <WATCHLIST_NAME> <SYM1> <SYM2> ...`
+
+מריצה שני שלבים ברצף, כל אחד עם הלוגיקה שלו: **`fill`** (אכלוס) ואז **`paint`** (ציור). אם `fill` נכשל — לא ממשיכה ל-`paint`.
+
+---
+
+## דוגמאות הפעלה
+- `watchlist fill preMarketGaps RGC DSC META` → מאכלס את הרשימה בשלושת הסמלים.
+- `watchlist paint preMarketGaps` → מצייר על כל מניות הרשימה.
+- `watchlist draw preMarketGaps RGC DSC META` → מאכלס ואז מצייר (fill→paint).
+- `watchlist clean preMarketGaps` → מנקה ציורים ומרוקן את הרשימה (נשארת קיימת).
+
+## קבצים
+| קובץ | תפקיד |
+|---|---|
+| `wl_clean.py` | `clean <name>` — ניקוי גרפים + ריקון הרשימה (clean_list) |
+| `wl_fill.py` | `fill <name> <symbols>` — אכלוס הרשימה |
+| `wl_paint.py` | `paint <name>` — ציור 5 קבוצות רמות |
+| `wl_draw.py` | `draw <name> <symbols>` — עוטפת: fill → paint |
+
+## תלויות
+`wl_*.py` תלויים ב-`brew.py` (`ensure_tv`, `read_list`, `qualify_tickers`, `set_list`, `sanitize_list`, `refresh_ui`) ו-`tv_switch_dayscan.py` (`connect_tv`) — חייבים להישאר ב-`C:\Users\nsyon\SCAN`.
+
+## הערה — תיקון סקילים קיימים (שלב הבא, לא בוצע)
+בעתיד: `preMarketGaps clean`, `cleandayscan` ו-`dayscan20` יקראו ל-`watchlist` במקום לוגיקת ניקוי/ציור משוכפלת משלהם.

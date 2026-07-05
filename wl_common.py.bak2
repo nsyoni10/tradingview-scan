@@ -1,0 +1,15 @@
+# -*- coding: utf-8 -*-
+# wl_common.py — עזרי watchlist משותפים. clean ו-draw קוראים לאותו קטע קוד,
+# כדי שאפשר יהיה להריץ כל אחד מהם לחוד (לא רק ביחד).
+import sys
+from brew import read_list
+
+
+def ensure_wl_exists(WL):
+    """מוודא שה-watchlist קיים ב-TradingView (לפי שם). אם לא קיים — עוצר.
+    מחזיר את רשימת הסמלים (יכולה להיות ריקה אם הרשימה קיימת אך ריקה)."""
+    syms = read_list(WL)
+    if syms is None:
+        print(f"ERROR: רשימת '{WL}' לא נמצאה — עוצר.")
+        sys.exit(1)
+    return syms

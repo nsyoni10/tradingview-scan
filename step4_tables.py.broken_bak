@@ -1,0 +1,140 @@
+# -*- coding: utf-8 -*-
+import json, os, sys
+sys.stdout.reconfigure(encoding='utf-8')
+
+long_analysis = json.load(open('_trading_analysis_long.json'))
+short_analysis = json.load(open('_trading_analysis_short.json'))
+top10_long = json.load(open('_top10_long.json'))
+top10_short = json.load(open('_top10_short.json'))
+
+us_data_raw = [
+  {"symbol":"MJNA","price":0.0002,"52w_high":0.0004,"52w_low":0.0001,"resistance_upper":0.0004,"resistance_near":0.0003,"support_near":0.000194,"support_strong":0.000188,"support_main":0.0001,"entry_long_aggressive":0.0002,"entry_long_conservative":0.000194,"short_opportunity":0.0003,"short_target":0.000188},
+  {"symbol":"UDR","price":39.2,"52w_high":42.22,"52w_low":32.94,"resistance_upper":42.22,"resistance_near":40.71,"support_near":38.02,"support_strong":36.85,"support_main":32.94,"entry_long_aggressive":39.28,"entry_long_conservative":38.02,"short_opportunity":40.71,"short_target":36.85},
+  {"symbol":"NSC","price":313.45,"52w_high":326.0,"52w_low":245.19,"resistance_upper":326.0,"resistance_near":319.73,"support_near":304.05,"support_strong":294.64,"support_main":245.19,"entry_long_aggressive":314.08,"entry_long_conservative":304.05,"short_opportunity":319.73,"short_target":294.64},
+  {"symbol":"MOD","price":276.51,"52w_high":323.25,"52w_low":86.48,"resistance_upper":323.25,"resistance_near":299.88,"support_near":268.21,"support_strong":259.92,"support_main":86.48,"entry_long_aggressive":277.06,"entry_long_conservative":268.21,"short_opportunity":299.88,"short_target":259.92},
+  {"symbol":"BRX","price":30.98,"52w_high":31.49,"52w_low":24.66,"resistance_upper":31.49,"resistance_near":31.23,"support_near":30.05,"support_strong":29.12,"support_main":24.66,"entry_long_aggressive":31.04,"entry_long_conservative":30.05,"short_opportunity":31.23,"short_target":29.12},
+  {"symbol":"MSM","price":115.51,"52w_high":117.451,"52w_low":78.8,"resistance_upper":117.451,"resistance_near":116.48,"support_near":112.04,"support_strong":108.58,"support_main":78.8,"entry_long_aggressive":115.74,"entry_long_conservative":112.04,"short_opportunity":116.48,"short_target":108.58},
+  {"symbol":"AKR","price":22.4,"52w_high":22.516,"52w_low":18.04,"resistance_upper":22.516,"resistance_near":22.46,"support_near":21.73,"support_strong":21.06,"support_main":18.04,"entry_long_aggressive":22.44,"entry_long_conservative":21.73,"short_opportunity":22.46,"short_target":21.06},
+  {"symbol":"DRH","price":11.61,"52w_high":11.695,"52w_low":7.4,"resistance_upper":11.695,"resistance_near":11.65,"support_near":11.26,"support_strong":10.91,"support_main":7.4,"entry_long_aggressive":11.63,"entry_long_conservative":11.26,"short_opportunity":11.65,"short_target":10.91},
+  {"symbol":"SEM","price":16.54,"52w_high":16.99,"52w_low":11.65,"resistance_upper":16.99,"resistance_near":16.77,"support_near":16.04,"support_strong":15.55,"support_main":11.65,"entry_long_aggressive":16.57,"entry_long_conservative":16.04,"short_opportunity":16.77,"short_target":15.55},
+  {"symbol":"NVGS","price":21.79,"52w_high":24.36,"52w_low":13.66,"resistance_upper":24.36,"resistance_near":23.07,"support_near":21.14,"support_strong":20.48,"support_main":13.66,"entry_long_aggressive":21.83,"entry_long_conservative":21.14,"short_opportunity":23.07,"short_target":20.48},
+  {"symbol":"ZBIO","price":17.47,"52w_high":44.6,"52w_low":8.91,"resistance_upper":44.6,"resistance_near":31.04,"support_near":16.95,"support_strong":16.42,"support_main":8.91,"entry_long_aggressive":17.5,"entry_long_conservative":16.95,"short_opportunity":31.04,"short_target":16.42},
+  {"symbol":"TLK","price":15.54,"52w_high":23.52,"52w_low":15.38,"resistance_upper":23.52,"resistance_near":19.53,"support_near":15.07,"support_strong":14.61,"support_main":15.38,"entry_long_aggressive":15.57,"entry_long_conservative":15.07,"short_opportunity":19.53,"short_target":14.61},
+  {"symbol":"BJ","price":89.21,"52w_high":115.43,"52w_low":83.65,"resistance_upper":115.43,"resistance_near":102.32,"support_near":86.53,"support_strong":83.86,"support_main":83.65,"entry_long_aggressive":89.39,"entry_long_conservative":86.53,"short_opportunity":102.32,"short_target":83.86},
+  {"symbol":"ORI","price":38.16,"52w_high":46.76,"52w_low":35.6,"resistance_upper":46.76,"resistance_near":42.46,"support_near":37.02,"support_strong":35.87,"support_main":35.6,"entry_long_aggressive":38.24,"entry_long_conservative":37.02,"short_opportunity":42.46,"short_target":35.87},
+  {"symbol":"KRMN","price":49.44,"52w_high":118.38,"52w_low":42.7,"resistance_upper":118.38,"resistance_near":83.91,"support_near":47.96,"support_strong":46.47,"support_main":42.7,"entry_long_aggressive":49.54,"entry_long_conservative":47.96,"short_opportunity":83.91,"short_target":46.47},
+  {"symbol":"ESNT","price":57.44,"52w_high":67.09,"52w_low":55.22,"resistance_upper":67.09,"resistance_near":62.27,"support_near":55.72,"support_strong":53.99,"support_main":55.22,"entry_long_aggressive":57.55,"entry_long_conservative":55.72,"short_opportunity":62.27,"short_target":53.99},
+  {"symbol":"TARS","price":59.28,"52w_high":85.25,"52w_low":38.51,"resistance_upper":85.25,"resistance_near":72.27,"support_near":57.5,"support_strong":55.72,"support_main":38.51,"entry_long_aggressive":59.4,"entry_long_conservative":57.5,"short_opportunity":72.27,"short_target":55.72},
+  {"symbol":"ABT","price":91.07,"52w_high":139.06,"52w_low":81.97,"resistance_upper":139.06,"resistance_near":115.06,"support_near":88.34,"support_strong":85.61,"support_main":81.97,"entry_long_aggressive":91.25,"entry_long_conservative":88.34,"short_opportunity":115.06,"short_target":85.61},
+  {"symbol":"B","price":39.46,"52w_high":54.69,"52w_low":19.57,"resistance_upper":54.69,"resistance_near":47.08,"support_near":38.28,"support_strong":37.09,"support_main":19.57,"entry_long_aggressive":39.54,"entry_long_conservative":38.28,"short_opportunity":47.08,"short_target":37.09},
+  {"symbol":"SE","price":86.56,"52w_high":199.3,"52w_low":77.05,"resistance_upper":199.3,"resistance_near":142.93,"support_near":83.96,"support_strong":81.37,"support_main":77.05,"entry_long_aggressive":86.73,"entry_long_conservative":83.96,"short_opportunity":142.93,"short_target":81.37}
+]
+us_data = {d['symbol']: d for d in us_data_raw}
+json.dump(us_data_raw, open('_us_analysis.json','w'), indent=2)
+
+# ─── TABLE 1: All tickers with trading-analysis ──────────────────────────────
+all_analysis = long_analysis + short_analysis
+rec_color = {
+    'STRONG BUY': '#00c853', 'BUY': '#69f0ae',
+    'HOLD': '#ffeb3b', 'SELL': '#ff8a65', 'STRONG SELL': '#f44336'
+}
+
+rows1 = ''
+for t in sorted(all_analysis, key=lambda x: x.get('score', 0), reverse=True):
+    side = 'LONG' if t['symbol'] in [x['symbol'] for x in long_analysis] else 'SHORT'
+    side_color = '#00c853' if side == 'LONG' else '#f44336'
+    score = t.get('score', '')
+    score_str = f"+{score}" if isinstance(score, int) and score > 0 else str(score)
+    rc = rec_color.get(t['rec'], '#fff')
+    rows1 += f"""<tr>
+      <td><b>{t['symbol']}</b></td>
+      <td style="color:{side_color}"><b>{side}</b></td>
+      <td>${t['price']:.2f}</td>
+      <td style="color:{'#00c853' if t['change_pct']>=0 else '#f44336'}">{t['change_pct']:+.2f}%</td>
+      <td>{t['rsi']:.1f}</td>
+      <td>{t['vol']:.1f}%</td>
+      <td style="background:{rc};color:#000;font-weight:bold;border-radius:4px;padding:2px 6px">{t['rec']}</td>
+      <td>${t['sma20']:.2f}</td>
+      <td>${t['sma50']:.2f}</td>
+      <td><b>{score_str}</b></td>
+    </tr>"""
+
+table1_html = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>Dayscan Pivot — Table 1 (2026-06-08)</title>
+<style>
+  body{{background:#0d1117;color:#e6edf3;font-family:'Segoe UI',sans-serif;padding:20px}}
+  h2{{color:#58a6ff;margin-bottom:4px}} .sub{{color:#8b949e;font-size:13px;margin-bottom:16px}}
+  table{{border-collapse:collapse;width:100%;font-size:13px}}
+  th{{background:#161b22;color:#8b949e;padding:8px 10px;text-align:left;position:sticky;top:0;border-bottom:1px solid #30363d}}
+  td{{padding:7px 10px;border-bottom:1px solid #21262d}}
+  tr:hover td{{background:#161b22}}
+</style></head><body>
+<h2>📊 Dayscan Pivot — All Tickers (Table 1)</h2>
+<div class="sub">2026-06-08 &nbsp;|&nbsp; {len(all_analysis)} מניות &nbsp;|&nbsp; {len(long_analysis)} LONG · {len(short_analysis)} SHORT</div>
+<table>
+<thead><tr>
+  <th>Symbol</th><th>Side</th><th>Price</th><th>Change</th>
+  <th>RSI</th><th>Volatility</th><th>Rec</th>
+  <th>SMA20</th><th>SMA50</th><th>Score</th>
+</tr></thead>
+<tbody>{rows1}</tbody>
+</table></body></html>"""
+
+with open('dayscan_pivot_table1.html','w',encoding='utf-8') as f:
+    f.write(table1_html)
+print("Table 1 saved: dayscan_pivot_table1.html")
+
+# ─── TABLE 2: TOP 10 with us-stock-analysis ──────────────────────────────────
+top10_syms_long = [t['symbol'] for t in top10_long]
+top10_syms_short = [t['symbol'] for t in top10_short]
+
+rows2 = ''
+for side, syms in [('LONG', top10_syms_long), ('SHORT', top10_syms_short)]:
+    side_color = '#00c853' if side == 'LONG' else '#f44336'
+    for sym in syms:
+        d = us_data.get(sym, {})
+        if not d: continue
+        rows2 += f"""<tr>
+          <td><b>{sym}</b></td>
+          <td style="color:{side_color}"><b>{side}</b></td>
+          <td>${d.get('52w_high','')}</td>
+          <td>${d.get('52w_low','')}</td>
+          <td>${d.get('resistance_upper','')}</td>
+          <td>${d.get('resistance_near','')}</td>
+          <td>${d.get('support_near','')}</td>
+          <td>${d.get('support_strong','')}</td>
+          <td>${d.get('support_main','')}</td>
+          <td style="color:#00c853">${d.get('entry_long_aggressive','')}</td>
+          <td style="color:#69f0ae">${d.get('entry_long_conservative','')}</td>
+          <td style="color:#ff8a65">${d.get('short_opportunity','')}</td>
+          <td style="color:#f44336">${d.get('short_target','')}</td>
+        </tr>"""
+
+table2_html = f"""<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>Dayscan Pivot — Table 2 TOP 10 (2026-06-08)</title>
+<style>
+  body{{background:#0d1117;color:#e6edf3;font-family:'Segoe UI',sans-serif;padding:20px}}
+  h2{{color:#58a6ff;margin-bottom:4px}} .sub{{color:#8b949e;font-size:13px;margin-bottom:16px}}
+  table{{border-collapse:collapse;width:100%;font-size:12px}}
+  th{{background:#161b22;color:#8b949e;padding:7px 8px;text-align:left;position:sticky;top:0;border-bottom:1px solid #30363d;white-space:nowrap}}
+  td{{padding:6px 8px;border-bottom:1px solid #21262d;white-space:nowrap}}
+  tr:hover td{{background:#161b22}}
+</style></head><body>
+<h2>🎯 Dayscan Pivot — TOP 10 Levels (Table 2)</h2>
+<div class="sub">2026-06-08 &nbsp;|&nbsp; 10 LONG · 10 SHORT</div>
+<table>
+<thead><tr>
+  <th>Symbol</th><th>Side</th>
+  <th>52W High</th><th>52W Low</th>
+  <th>Res Upper</th><th>Res Near</th>
+  <th>Sup Near</th><th>Sup Strong</th><th>Sup Main</th>
+  <th>Entry Agg</th><th>Entry Cons</th>
+  <th>Short Opp</th><th>Short Target</th>
+</tr></thead>
+<tbody>{rows2}</tbody>
+</table></body></html>"""
+
+with open('dayscan_pivot_table2.html','w',encoding='utf-8') as f:
+    f.write(table2_html)
+print("Table 2 saved: dayscan_pivot_table2.html")
+print("Done!")

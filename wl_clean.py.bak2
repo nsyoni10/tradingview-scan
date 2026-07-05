@@ -1,0 +1,122 @@
+# -*- coding: utf-8 -*-
+# wl_clean.py — clean <watchlist_name>. גרסה גנרית של cleandayscan.
+# מקבל שם watchlist כפרמטר → מנקה ציורים מכל גרף → ולבסוף *מרוקן* את הרשימה
+# (REST replace עם [], בדיוק כמו cleandayscan — הרשימה נשארת קיימת, רק מתרוקנת).
+#
+# שימוש: python wl_clean.py <WATCHLIST_NAME>
+import json, websocket, urllib.request, time, sys
+sys.stdout.reconfigure(encoding='utf-8')
+
+from tv_switch_dayscan import connect_tv
+from brew import ensure_tv, refresh_ui, clean_list
+from wl_common import ensure_wl_exists
+
+if len(sys.argv) < 2:
+    print("שימוש: python wl_clean.py <WATCHLIST_NAME>")
+    sys.exit(2)
+WL = sys.argv[1]
+
+# ─── STEP א — Ensure TradingView is up + Connect ────────────────────────────
+print("STEP א — מוודא תקשורת ל-TradingView Desktop...")
+if not ensure_tv():
+    print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+    sys.exit(1)
+ws = connect_tv()
+
+msg_id = [1]
+
+def run_js(code, await_promise=False, timeout=20):
+    mid = msg_id[0]; msg_id[0] += 1
+    ws.send(json.dumps({"id":mid,"method":"Runtime.evaluate","params":{"expression":code,"returnByValue":True,"awaitPromise":await_promise}}))
+    ws.settimeout(timeout)
+    for _ in range(200):
+        try:
+            r = json.loads(ws.recv())
+            if r.get('id') == mid:
+                return r.get('result',{}).get('result',{}).get('value','')
+        except: break
+    return 'timeout'
+
+# ─── STEP ב — Read symbols of the target watchlist ──────────────────────────
+print(f"\nSTEP ב — קורא את מניות '{WL}' דרך REST...")
+symbols = ensure_wl_exists(WL)
+print(f"מניות ב-'{WL}': {len(symbols)} — {symbols}")
+
+# ─── STEP ג — Clean drawings from each chart FIRST ──────────────────────────
+print(f"\nSTEP ג — מנקה ציורים מ-{len(symbols)} גרפים...")
+ws.send(json.dumps({"id":999,"method":"Page.enable","params":{}}))
+ws.recv()
+
+cleaned = 0
+for i, sym in enumerate(symbols):
+    print(f"  [{i+1}/{len(symbols)}] {sym}...", end=" ", flush=True)
+    mid = msg_id[0]; msg_id[0] += 1
+    ws.send(json.dumps({"id":mid,"method":"Page.navigate","params":{"url":f"https://www.tradingview.com/chart/?symbol={sym}"}}))
+    for _ in range(30):
+        try:
+            r = json.loads(ws.recv())
+            if r.get('id') == mid: break
+        except: break
+    time.sleep(6)
+
+    result = run_js("""
+(function(){
+  try {
+    var w = window, widget = null;
+    for(var k in w){ try{ if(w[k] && typeof w[k].activeChart==='function'){ widget=w[k]; break; } }catch(e){} }
+    if(!widget) return 'no_widget';
+    widget.activeChart().removeAllShapes();
+    return 'ok';
+  } catch(e){ return 'err:'+e.message; }
+})()
+""")
+    time.sleep(1)
+
+    save = run_js("""
+(function(){
+  try {
+    var w = window, widget = null;
+    for(var k in w){ try{ if(w[k] && typeof w[k].activeChart==='function'){ widget=w[k]; break; } }catch(e){} }
+    if(!widget) return 'no_widget';
+    if(typeof widget.saveChartToServer==='function'){ widget.saveChartToServer(null,null,{}); return 'saved'; }
+    if(typeof widget.save==='function'){ widget.save(function(){}); return 'saved'; }
+    return 'no_save_fn';
+  } catch(e){ return 'err:'+e.message; }
+})()
+""")
+    print(f"draw:{result} save:{save}")
+    if result == 'ok': cleaned += 1
+    time.sleep(1)
+
+# ─── STEP ד — Empty the list (reuse brew.clean_list — REST replace []) ──────
+print(f"\nSTEP ד — מרוקן את הרשימה '{WL}' (clean_list — כמו cleandayscan)...")
+clean_list(WL)          # set_list(WL, []) דרך REST — הרשימה נשארת, מתרוקנת
+time.sleep(1)
+
+# ─── STEP ה — Verify the list still exists and is now empty ──────────────────
+print(f"\nSTEP ה — מאמת שהרשימה קיימת וריקה...")
+verify = run_js("""
+(async function(){
+  try {
+    var lists = await (await fetch('/api/v1/symbols_list/custom/',{credentials:'include'})).json();
+    var L = lists.find(function(l){ return l.name === '""" + WL + """'; });
+    if(!L) return 'MISSING';
+    return 'count_'+((L.symbols||[]).length);
+  } catch(e) { return 'err:'+e.message; }
+})()
+""", await_promise=True, timeout=15)
+
+ws.close()
+
+# ─── STEP ו — Refresh the desktop UI so the emptied list shows updated ──────
+print(f"\nSTEP ו — מרענן את תצוגת TradingView...")
+refresh_ui()
+
+print(f"\n✅ wl_clean הושלם עבור '{WL}'!")
+print(f"   ניקה ציורים מ-{cleaned}/{len(symbols)} גרפים")
+if verify == 'count_0':
+    print(f"   ✅ הרשימה '{WL}' קיימת וריקה (0 מניות) — אומת")
+elif verify == 'MISSING':
+    print(f"   ⚠️  הרשימה '{WL}' לא נמצאה אחרי הריקון")
+else:
+    print(f"   ⚠️  הרשימה '{WL}' עדיין לא ריקה (verify={verify})")

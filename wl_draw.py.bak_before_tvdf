@@ -1,0 +1,190 @@
+# -*- coding: utf-8 -*-
+# wl_draw.py — draw <watchlist_name>. שם רשימה בלבד, לעולם לא טיקר.
+# כל הרמות מגיעות מ-TradingView scanner בלבד — אפס Yahoo (בשיטת dayscan20 / tv_score).
+#
+# עיקרון: הפונקציה רצה *לפני פתיחת המסחר*. לכן עמודות close/high/low של הסקאנר =
+# הסגירה/גבוה/נמוך של אתמול (בר היום עוד לא נפתח). כך אתמול מגיע מ-TradingView, לא מ-Yahoo.
+#
+# 9 רמות אובייקטיביות לכל סמל:
+#   אתמול   גבוה / נמוך / סגירה — צהוב מקווקו  (close/high/low)
+#   שבועי   גבוה / נמוך          — ירוק        (high|1W / low|1W)
+#   חודשי   גבוה / נמוך          — כתום        (high|1M / low|1M)
+#   52 שבועות גבוה / נמוך        — כחול        (price_52_week_high / low)
+#
+# שימוש: python wl_draw.py <WATCHLIST_NAME>
+import json, websocket, urllib.request, time, sys
+import requests, urllib3
+sys.stdout.reconfigure(encoding='utf-8')
+urllib3.disable_warnings()
+
+from brew import ensure_tv, qualify_tickers
+from wl_common import ensure_wl_exists
+
+if len(sys.argv) < 2:
+    print("שימוש: python wl_draw.py <WATCHLIST_NAME>")
+    sys.exit(2)
+WL = sys.argv[1]
+
+SCAN = 'https://scanner.tradingview.com/america/scan'
+HDR = {'User-Agent': 'Mozilla/5.0'}
+COLS = ['close', 'high', 'low',
+        'high|1W', 'low|1W', 'high|1M', 'low|1M',
+        'price_52_week_high', 'price_52_week_low']
+
+COL_YELLOW = '#FFD700'   # אתמול
+COL_GREEN  = '#1D9E75'   # שבועי
+COL_ORANGE = '#D88A30'   # חודשי
+COL_BLUE   = '#185FA5'   # 52 שבועות
+
+
+def fetch_levels(symbols):
+    """כל הרמות מ-TradingView scanner. מחזיר {ticker: {COLS}}."""
+    out = {}
+    q = qualify_tickers(symbols)
+    for i in range(0, len(q), 200):
+        try:
+            r = requests.post(SCAN, headers=HDR, json={'symbols': {'tickers': q[i:i + 200]}, 'columns': COLS},
+                              verify=False, timeout=25).json()
+            for row in r.get('data', []):
+                out[row['s'].split(':')[-1]] = dict(zip(COLS, row['d']))
+        except Exception as e:
+            print(f"  fetch_levels: ERR {e}")
+    return out
+
+
+# ── ודא TradingView + קריאת הסמלים מה-watchlist החי ──
+if not ensure_tv():
+    print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+    sys.exit(1)
+
+symbols = ensure_wl_exists(WL)
+print(f"watchlist '{WL}': {len(symbols)} מניות — {symbols}")
+if not symbols:
+    print("הרשימה ריקה — אין מה לצייר.")
+    sys.exit(0)
+
+levels = fetch_levels(symbols)
+
+pages = json.loads(urllib.request.urlopen('http://localhost:9222/json').read())
+page = next(p for p in pages if 'tradingview.com' in p.get('url', ''))
+ws = websocket.create_connection(page['webSocketDebuggerUrl'], timeout=15, header={"Origin": "http://localhost"})
+
+msg_id = [1]
+
+def run_js(code):
+    mid = msg_id[0]; msg_id[0] += 1
+    ws.send(json.dumps({"id": mid, "method": "Runtime.evaluate",
+                        "params": {"expression": code, "returnByValue": True, "awaitPromise": True}}))
+    for _ in range(60):
+        r = json.loads(ws.recv())
+        if r.get('id') == mid:
+            return r.get('result', {}).get('result', {}).get('value', '')
+    return 'timeout'
+
+def navigate(url):
+    mid = msg_id[0]; msg_id[0] += 1
+    ws.send(json.dumps({"id": mid, "method": "Page.navigate", "params": {"url": url}}))
+    for _ in range(30):
+        r = json.loads(ws.recv())
+        if r.get('id') == mid:
+            return True
+    return False
+
+def wait_for_widget(max_wait=20):
+    for _ in range(max_wait):
+        r = run_js("""
+(function(){
+  var w = window;
+  for(var k in w){ try{ if(w[k] && typeof w[k].activeChart==='function') return 'ready'; }catch(e){} }
+  return 'not_ready';
+})()
+""")
+        if r == 'ready':
+            return True
+        time.sleep(1)
+    return False
+
+ws.send(json.dumps({"id": 999, "method": "Page.enable", "params": {}}))
+ws.recv()
+
+for sym in symbols:
+    print(f"Processing {sym}...")
+    navigate(f"https://www.tradingview.com/chart/?symbol={sym}")
+    time.sleep(8)
+    if not wait_for_widget(max_wait=15):
+        print(f"  SKIP: widget not ready for {sym}")
+        continue
+    time.sleep(2)
+
+    lines = []
+    lv = levels.get(sym, {})
+
+    # 52 שבועות — כחול
+    if lv.get('price_52_week_high'):
+        lines.append({'price': lv['price_52_week_high'], 'label': f"52W High ${round(lv['price_52_week_high'],2)}", 'color': COL_BLUE})
+    if lv.get('price_52_week_low'):
+        lines.append({'price': lv['price_52_week_low'], 'label': f"52W Low ${round(lv['price_52_week_low'],2)}", 'color': COL_BLUE})
+
+    # חודשי — כתום
+    if lv.get('high|1M'):
+        lines.append({'price': lv['high|1M'], 'label': f"Month High ${round(lv['high|1M'],2)}", 'color': COL_ORANGE})
+    if lv.get('low|1M'):
+        lines.append({'price': lv['low|1M'], 'label': f"Month Low ${round(lv['low|1M'],2)}", 'color': COL_ORANGE})
+
+    # שבועי — ירוק
+    if lv.get('high|1W'):
+        lines.append({'price': lv['high|1W'], 'label': f"Week High ${round(lv['high|1W'],2)}", 'color': COL_GREEN})
+    if lv.get('low|1W'):
+        lines.append({'price': lv['low|1W'], 'label': f"Week Low ${round(lv['low|1W'],2)}", 'color': COL_GREEN})
+
+    # אתמול — צהוב מקווקו (close/high/low מהסקאנר, לפני הפתיחה = של אתמול)
+    if lv.get('high'):
+        lines.append({'price': lv['high'], 'label': f"Yest High ${round(lv['high'],2)}", 'color': COL_YELLOW, 'dash': True})
+    if lv.get('low'):
+        lines.append({'price': lv['low'], 'label': f"Yest Low ${round(lv['low'],2)}", 'color': COL_YELLOW, 'dash': True})
+    if lv.get('close'):
+        lines.append({'price': lv['close'], 'label': f"Yest Close ${round(lv['close'],2)}", 'color': COL_YELLOW, 'dash': True})
+
+    if not lines:
+        print(f"  SKIP: no levels for {sym}")
+        continue
+
+    js_lines = ""
+    for line in lines:
+        style = 2 if line.get('dash') else 0   # 2=dashed, 0=solid
+        js_lines += f"""
+    chart.createShape({{price:{line['price']}}}, {{shape:'horizontal_line', text:'{line['label']}', overrides:{{linecolor:'{line['color']}',linewidth:2,linestyle:{style},showLabel:true,textcolor:'{line['color']}',fontsize:28}}}});"""
+
+    result = run_js(f"""
+(function(){{
+  try {{
+    var w = window, widget = null;
+    for (var k in w) {{ try {{ if (w[k] && typeof w[k].activeChart === 'function') {{ widget = w[k]; break; }} }} catch(e) {{}} }}
+    if (!widget) return 'no_widget';
+    var chart = widget.activeChart();
+    chart.removeAllShapes();
+    {js_lines}
+    return 'ok';
+  }} catch(e) {{ return 'err:'+e.message; }}
+}})()
+""")
+    print(f"  draw : {result} ({len(lines)} lines)")
+
+    time.sleep(3)
+    save = run_js("""
+(function(){
+  try {
+    var w = window, widget = null;
+    for (var k in w) { try { if (w[k] && typeof w[k].activeChart === 'function') { widget = w[k]; break; } } catch(e) {} }
+    if (!widget) return 'no_widget';
+    if (typeof widget.saveChartToServer === 'function') { widget.saveChartToServer(null, null, {}); return 'saved'; }
+    if (typeof widget.save === 'function') { widget.save(function(){}); return 'saved'; }
+    return 'no_save_fn';
+  } catch(e) { return 'err:'+e.message; }
+})()
+""")
+    print(f"  save : {save}")
+    time.sleep(2)
+
+ws.close()
+print(f"\nAll done — draw {WL} (כל הרמות מ-TradingView).")

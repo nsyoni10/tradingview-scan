@@ -1,0 +1,6 @@
+# -*- coding: utf-8 -*-
+# pmg_watchlist.py — שלב 5+6: קורא סמלים מ-_pmg_top10.json ומריץ watchlist draw (fill→paint).
+import json, subprocess, sys
+sys.stdout.reconfigure(encoding='utf-8')
+syms = [s['symbol'] for s in json.load(open(r"C:\Users\nsyon\SCAN\_pmg_top10.json"))]
+subprocess.run([sys.executable, r"C:\Users\nsyon\SCAN\wl_draw.py", "preMarketGaps", *syms])

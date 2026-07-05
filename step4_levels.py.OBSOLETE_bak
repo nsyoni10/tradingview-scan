@@ -1,0 +1,128 @@
+# -*- coding: utf-8 -*-
+# step4_levels.py — DayScan20 שלב 4 (אפשרות א: us-stock-analysis / web search)
+import json, sys
+from datetime import datetime
+sys.stdout.reconfigure(encoding='utf-8')
+
+DATE = "2026-06-18"
+
+LEVELS = [
+ # ── LONG ──
+ {"symbol":"AEHR","price":112.62,"w52_high":126.62,"w52_low":10.89,"r_upper":126.62,"r_near":117.50,"s_near":108.00,"s_strong":100.00,"s_main":87.00,"entry_long_agg":112.62,"entry_long_con":108.50,"short_opp":117.50,"short_target":108.00,"note":"Aehr Test; StockAnalysis 06-17 close 112.62; ATH 126.62 (6/15); 52w low 10.89"},
+ {"symbol":"RYTM","price":95.83,"w52_high":122.20,"w52_low":60.70,"r_upper":120.00,"r_near":100.00,"s_near":90.00,"s_strong":80.00,"s_main":61.00,"entry_long_agg":95.50,"entry_long_con":90.50,"short_opp":99.50,"short_target":90.00,"note":"Rhythm Pharma; StockAnalysis/Barchart 06-17 close 95.83; 52w 60.70-122.20"},
+ {"symbol":"FRMI","price":8.66,"w52_high":36.99,"w52_low":4.47,"r_upper":33.00,"r_near":11.00,"s_near":7.10,"s_strong":5.86,"s_main":4.47,"entry_long_agg":8.66,"entry_long_con":7.20,"short_opp":11.00,"short_target":7.10,"note":"Fermi; StockAnalysis 06-16/17 close 8.66 (+9.9%); 52w 4.47-36.99"},
+ {"symbol":"HOOD","price":105.84,"w52_high":153.86,"w52_low":63.52,"r_upper":150.00,"r_near":110.73,"s_near":95.71,"s_strong":85.00,"s_main":63.52,"entry_long_agg":105.00,"entry_long_con":96.00,"short_opp":110.73,"short_target":96.00,"note":"Robinhood; StockAnalysis/Yahoo 06-17 close 105.84; 52w 63.52-153.86"},
+ {"symbol":"PTCT","price":78.53,"w52_high":87.50,"w52_low":43.18,"r_upper":87.50,"r_near":82.00,"s_near":74.86,"s_strong":70.00,"s_main":43.18,"entry_long_agg":78.50,"entry_long_con":75.00,"short_opp":82.00,"short_target":75.00,"note":"PTC Therapeutics; StockAnalysis 06-17 close 78.53; 52w 43.18-87.50"},
+ {"symbol":"DNLI","price":23.49,"w52_high":24.21,"w52_low":12.58,"r_upper":24.21,"r_near":24.21,"s_near":22.50,"s_strong":21.00,"s_main":12.58,"entry_long_agg":23.40,"entry_long_con":22.50,"short_opp":24.10,"short_target":22.50,"note":"Denali; StockAnalysis/WSZ 06-17 close 23.49 near 52w hi 24.21; 52w low 12.58"},
+ {"symbol":"SEI","price":81.28,"w52_high":84.08,"w52_low":24.57,"r_upper":84.08,"r_near":84.08,"s_near":75.00,"s_strong":70.64,"s_main":50.00,"entry_long_agg":81.00,"entry_long_con":75.50,"short_opp":83.80,"short_target":75.50,"note":"Solaris Energy; Barchart/StockAnalysis 06-17 close 81.28 near 52w hi 84.08; 52w low 24.57"},
+ {"symbol":"BFLY","price":5.71,"w52_high":6.14,"w52_low":1.32,"r_upper":6.14,"r_near":6.00,"s_near":5.40,"s_strong":5.00,"s_main":1.32,"entry_long_agg":5.65,"entry_long_con":5.40,"short_opp":6.00,"short_target":5.40,"note":"Butterfly Network; StockAnalysis/Yahoo 06-17 close ~5.71 near 52w hi 6.14; 52w low 1.32"},
+ {"symbol":"BTQ","price":5.89,"w52_high":16.00,"w52_low":2.09,"r_upper":14.50,"r_near":6.50,"s_near":5.48,"s_strong":4.50,"s_main":2.50,"entry_long_agg":5.85,"entry_long_con":5.50,"short_opp":6.45,"short_target":5.50,"note":"BTQ Technologies; StockAnalysis 06-17 close 5.89; 52w 2.09-16.00"},
+ {"symbol":"ARQQ","price":22.60,"w52_high":62.00,"w52_low":11.52,"r_upper":58.00,"r_near":26.00,"s_near":20.00,"s_strong":17.00,"s_main":11.52,"entry_long_agg":22.60,"entry_long_con":20.00,"short_opp":26.00,"short_target":20.00,"note":"Arqit Quantum; StockAnalysis/Yahoo 06-16 close 22.60; 52w 11.52-62.00"},
+ # ── SHORT ──
+ {"symbol":"ACN","price":156.01,"w52_high":307.77,"w52_low":155.82,"r_upper":300.00,"r_near":165.00,"s_near":155.82,"s_strong":150.00,"s_main":140.00,"entry_long_agg":156.01,"entry_long_con":150.00,"short_opp":165.00,"short_target":150.00,"note":"Accenture; StockAnalysis/Yahoo 06-17 close 156.01 at 52w low 155.82 (post guidance cut); 52w hi ~307.77"},
+ {"symbol":"PLTR","price":130.63,"w52_high":207.52,"w52_low":122.68,"r_upper":207.52,"r_near":136.10,"s_near":128.00,"s_strong":125.50,"s_main":122.68,"entry_long_agg":130.63,"entry_long_con":128.00,"short_opp":136.10,"short_target":128.00,"note":"Palantir; StockAnalysis 06-17 close 130.63; 52w 122.68-207.52; day 129.92-136.10"},
+ {"symbol":"TTD","price":18.16,"w52_high":91.45,"w52_low":18.15,"r_upper":91.45,"r_near":19.47,"s_near":18.15,"s_strong":17.50,"s_main":16.50,"entry_long_agg":18.16,"entry_long_con":18.15,"short_opp":19.47,"short_target":17.50,"note":"Trade Desk; StockAnalysis 06-17 close 18.16 at 52w low 18.15; 52w hi 91.45"},
+ {"symbol":"DJT","price":8.16,"w52_high":20.92,"w52_low":7.75,"r_upper":20.92,"r_near":8.95,"s_near":8.06,"s_strong":7.75,"s_main":7.75,"entry_long_agg":8.10,"entry_long_con":8.06,"short_opp":8.95,"short_target":8.06,"note":"Trump Media; Yahoo/Barchart 06-16 close 8.16; 52w 7.75-20.92; below 200DMA"},
+ {"symbol":"META","price":567.58,"w52_high":796.25,"w52_low":520.26,"r_upper":650.00,"r_near":600.00,"s_near":552.00,"s_strong":535.00,"s_main":520.26,"entry_long_agg":567.00,"entry_long_con":552.00,"short_opp":598.00,"short_target":535.00,"note":"Meta; StockAnalysis 06-17 close 567.58 (-5.4%); 52w 520.26-796.25"},
+ {"symbol":"GLD","price":388.60,"w52_high":509.70,"w52_low":299.89,"r_upper":500.00,"r_near":400.00,"s_near":375.00,"s_strong":350.00,"s_main":300.00,"entry_long_agg":388.60,"entry_long_con":376.00,"short_opp":398.00,"short_target":376.00,"note":"SPDR Gold; StockAnalysis/Barchart 06-16/17 close 388.60; 52w 299.89-509.70; pullback"},
+ {"symbol":"IBIT","price":36.36,"w52_high":71.82,"w52_low":33.48,"r_upper":71.82,"r_near":37.61,"s_near":35.00,"s_strong":34.00,"s_main":33.48,"entry_long_agg":36.36,"entry_long_con":35.00,"short_opp":37.61,"short_target":34.00,"note":"iShares Bitcoin; StockAnalysis/Yahoo 06-17 close 36.36; 52w 33.48-71.82; near low"},
+ {"symbol":"ADBE","price":196.28,"w52_high":392.58,"w52_low":195.02,"r_upper":380.00,"r_near":210.00,"s_near":195.02,"s_strong":185.00,"s_main":175.00,"entry_long_agg":196.50,"entry_long_con":195.50,"short_opp":209.00,"short_target":185.00,"note":"Adobe; StockAnalysis/Barchart 06-17 close 196.28 at 52w low 195.02; 52w hi 392.58"},
+ {"symbol":"IBM","price":262.35,"w52_high":332.46,"w52_low":212.34,"r_upper":325.00,"r_near":270.00,"s_near":253.30,"s_strong":240.00,"s_main":214.00,"entry_long_agg":262.35,"entry_long_con":253.30,"short_opp":270.00,"short_target":253.30,"note":"IBM; StockAnalysis/WSZ 06-17 close 262.35; 52w 212.34-332.46; premkt ~253.30"},
+ {"symbol":"NFLX","price":76.96,"w52_high":134.12,"w52_low":75.01,"r_upper":130.00,"r_near":82.00,"s_near":75.01,"s_strong":72.00,"s_main":68.00,"entry_long_agg":77.00,"entry_long_con":75.50,"short_opp":82.00,"short_target":75.00,"note":"Netflix (post 10:1 split); StockAnalysis 06-17 close 76.96 near 52w low 75.01; 52w hi 134.12"},
+]
+
+LEVEL_KEYS = ["w52_high","w52_low","r_upper","r_near","s_near","s_strong","s_main",
+              "entry_long_agg","entry_long_con","short_opp","short_target","note"]
+by_sym = {d["symbol"]: d for d in LEVELS}
+
+with open("_us_levels.json","w",encoding="utf-8") as f:
+    json.dump(LEVELS, f, indent=2)
+print("Saved _us_levels.json (%d tickers)" % len(LEVELS))
+
+def merge(path):
+    data = json.load(open(path)); merged = 0
+    for t in data:
+        lv = by_sym.get(t["symbol"])
+        if lv:
+            for k in LEVEL_KEYS: t[k] = lv[k]
+            merged += 1
+    json.dump(data, open(path,"w"), indent=2)
+    print(f"  {path}: merged {merged}/{len(data)}")
+    return data
+
+print("Merging into _top10:")
+top_long  = merge("_top10_long.json")
+top_short = merge("_top10_short.json")
+
+def fmt(v):
+    if v is None: return "—"
+    if isinstance(v,(int,float)): return f"{v:.7f}" if abs(v) < 0.01 else f"{v:.2f}"
+    return str(v)
+
+COLS = [("symbol","Symbol"),("price","Price"),("w52_high","52W H"),("w52_low","52W L"),
+        ("r_upper","Res Upper"),("r_near","Res Near"),("s_near","Sup Near"),
+        ("s_strong","Sup Strong"),("s_main","Sup Main"),("entry_long_agg","Entry Agg"),
+        ("entry_long_con","Entry Cons"),("short_opp","Short Opp"),("short_target","Short Tgt")]
+COLOR = {"w52_high":"#89b4fa","w52_low":"#89b4fa","r_upper":"#89b4fa","r_near":"#a6e3a1",
+         "s_near":"#f38ba8","s_strong":"#f38ba8","s_main":"#f38ba8","entry_long_agg":"#a6e3a1",
+         "entry_long_con":"#a6e3a1","short_opp":"#fab387","short_target":"#fab387"}
+
+def rows(syms):
+    out = ""
+    for sym in syms:
+        d = by_sym.get(sym, {}); cells = ""
+        for key,_ in COLS:
+            if key == "symbol": cells += f"<td><b>{sym}</b></td>"
+            else: cells += f"<td style='color:{COLOR.get(key,'#cdd6f4')}'>{fmt(d.get(key))}</td>"
+        out += f"<tr>{cells}</tr>"
+    return out
+
+long_syms  = [t["symbol"] for t in top_long]
+short_syms = [t["symbol"] for t in top_short]
+thead = "".join(f"<th>{h}</th>" for _,h in COLS)
+
+table2 = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>DayScan20 — Table 2 {DATE}</title><style>
+body{{background:#0f0f17;color:#cdd6f4;padding:20px;font-family:'Segoe UI',sans-serif}}
+h1{{color:#cba6f7;margin-bottom:2px}} h2{{color:#89b4fa;margin:18px 0 4px}}
+.sub{{color:#a6adc8;font-size:13px;margin-bottom:8px}}
+table{{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}}
+th{{background:#1e1e2e;color:#cdd6f4;padding:6px 8px;text-align:right;position:sticky;top:0;border-bottom:1px solid #313244}}
+td{{padding:5px 8px;border-bottom:1px solid #21262d;text-align:right}}
+tbody tr:hover td{{background:#1e1e2e}} .legend{{font-size:12px;color:#a6adc8;margin:6px 0 14px}}
+</style></head><body>
+<h1>🎯 DayScan20 — TOP Levels (Table 2)</h1>
+<div class="sub">{DATE} &nbsp;|&nbsp; us-stock-analysis (web) &nbsp;|&nbsp; {len(long_syms)} LONG · {len(short_syms)} SHORT</div>
+<p class="legend"><span style="color:#89b4fa">■</span> כחול=התנגדות/52W &nbsp;
+<span style="color:#f38ba8">■</span> אדום=תמיכה &nbsp;
+<span style="color:#a6e3a1">■</span> ירוק=כניסה/יעד &nbsp;
+<span style="color:#fab387">■</span> כתום=שורט</p>
+<h2>🟢 TOP LONG — CoffeeL</h2>
+<table><thead><tr>{thead}</tr></thead><tbody>{rows(long_syms)}</tbody></table>
+<h2>🔴 TOP SHORT — CoffeeS</h2>
+<table><thead><tr>{thead}</tr></thead><tbody>{rows(short_syms)}</tbody></table>
+</body></html>"""
+open("dayscan_pivot_table2.html","w",encoding="utf-8").write(table2)
+print("Saved dayscan_pivot_table2.html")
+
+def note_rows(syms, side):
+    out = ""
+    for sym in syms:
+        d = by_sym.get(sym, {})
+        out += f"<tr><td><b>{sym}</b></td><td>{side}</td><td>${fmt(d.get('price'))}</td><td style='text-align:right;white-space:normal'>{d.get('note','—')}</td></tr>"
+    return out
+
+notes = f"""<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8">
+<meta name="dayscan_tag" content="dayscan_pivot_run"><title>תוצאת הרצה — {DATE}</title><style>
+body{{background:#0f0f17;color:#cdd6f4;padding:20px;font-family:'Segoe UI',Arial,sans-serif;font-size:13px}}
+h1{{color:#cba6f7}} table{{border-collapse:collapse;width:100%;font-size:12px}}
+th{{background:#1e1e2e;color:#cdd6f4;padding:6px 8px;text-align:right;border-bottom:1px solid #313244}}
+td{{padding:6px 8px;border-bottom:1px solid #21262d;text-align:right;vertical-align:top}}
+</style></head><body>
+<h1>תוצאת הרצה — {DATE}</h1><p style="color:#a6adc8">TAG: dayscan_pivot_run</p>
+<table><thead><tr><th>Symbol</th><th>Side</th><th>Price</th><th>Note</th></tr></thead>
+<tbody>{note_rows(long_syms,'LONG')}{note_rows(short_syms,'SHORT')}</tbody></table>
+</body></html>"""
+open("dayscan_pivot_notes.html","w",encoding="utf-8").write(notes)
+print("Saved dayscan_pivot_notes.html")
+print("Done.")

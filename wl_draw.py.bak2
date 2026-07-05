@@ -1,0 +1,197 @@
+# -*- coding: utf-8 -*-
+# wl_draw.py — draw <watchlist_name>. שם רשימה בלבד, לעולם לא טיקר.
+# כל הרמות מ-TradingView בלבד — אפס Yahoo.
+#   אתמול / שבוע-שעבר / חודש-שעבר  → tvdatafeed (ברים היסטוריים, התקופה שהסתיימה)
+#   52 שבועות                       → scanner של TradingView
+#
+# 9 רמות אובייקטיביות לכל סמל:
+#   אתמול   גבוה / נמוך / סגירה — צהוב מקווקו
+#   שבוע-שעבר גבוה / נמוך        — ירוק
+#   חודש-שעבר גבוה / נמוך        — כתום
+#   52 שבועות גבוה / נמוך        — כחול
+#
+# שימוש: python wl_draw.py <WATCHLIST_NAME>
+import json, websocket, urllib.request, time, sys
+import requests, urllib3
+sys.stdout.reconfigure(encoding='utf-8')
+urllib3.disable_warnings()
+
+from brew import ensure_tv, qualify_tickers
+from wl_common import ensure_wl_exists
+import tv_hist
+
+if len(sys.argv) < 2:
+    print("שימוש: python wl_draw.py <WATCHLIST_NAME>")
+    sys.exit(2)
+WL = sys.argv[1]
+
+SCAN = 'https://scanner.tradingview.com/america/scan'
+HDR = {'User-Agent': 'Mozilla/5.0'}
+COLS_52W = ['price_52_week_high', 'price_52_week_low']
+
+COL_YELLOW = '#FFD700'   # אתמול
+COL_GREEN  = '#1D9E75'   # שבוע-שעבר
+COL_ORANGE = '#D88A30'   # חודש-שעבר
+COL_BLUE   = '#185FA5'   # 52 שבועות
+
+
+def fetch_52w(qualified):
+    """גבוה/נמוך 52 שבועות מ-TradingView scanner. מחזיר {ticker: {52w_high, 52w_low}}."""
+    out = {}
+    for i in range(0, len(qualified), 200):
+        try:
+            r = requests.post(SCAN, headers=HDR, json={'symbols': {'tickers': qualified[i:i + 200]}, 'columns': COLS_52W},
+                              verify=False, timeout=25).json()
+            for row in r.get('data', []):
+                d = dict(zip(COLS_52W, row['d']))
+                out[row['s'].split(':')[-1]] = d
+        except Exception as e:
+            print(f"  fetch_52w: ERR {e}")
+    return out
+
+
+# ── ודא TradingView + קריאת הסמלים מה-watchlist החי ──
+if not ensure_tv():
+    print("ERROR: אין תקשורת ל-TradingView — עוצר.")
+    sys.exit(1)
+
+symbols = ensure_wl_exists(WL)
+print(f"watchlist '{WL}': {len(symbols)} מניות — {symbols}")
+if not symbols:
+    print("הרשימה ריקה — אין מה לצייר.")
+    sys.exit(0)
+
+qualified = qualify_tickers(symbols)                 # ['NASDAQ:AAPL', ...]
+exch_map = {}                                        # bare_ticker -> exchange
+for bare, q in zip(symbols, qualified):
+    exch_map[bare] = q.split(':')[0] if ':' in q else 'NASDAQ'
+
+levels52 = fetch_52w(qualified)
+
+pages = json.loads(urllib.request.urlopen('http://localhost:9222/json').read())
+page = next(p for p in pages if 'tradingview.com' in p.get('url', ''))
+ws = websocket.create_connection(page['webSocketDebuggerUrl'], timeout=15, header={"Origin": "http://localhost"})
+
+msg_id = [1]
+
+def run_js(code):
+    mid = msg_id[0]; msg_id[0] += 1
+    ws.send(json.dumps({"id": mid, "method": "Runtime.evaluate",
+                        "params": {"expression": code, "returnByValue": True, "awaitPromise": True}}))
+    for _ in range(60):
+        r = json.loads(ws.recv())
+        if r.get('id') == mid:
+            return r.get('result', {}).get('result', {}).get('value', '')
+    return 'timeout'
+
+def navigate(url):
+    mid = msg_id[0]; msg_id[0] += 1
+    ws.send(json.dumps({"id": mid, "method": "Page.navigate", "params": {"url": url}}))
+    for _ in range(30):
+        r = json.loads(ws.recv())
+        if r.get('id') == mid:
+            return True
+    return False
+
+def wait_for_widget(max_wait=20):
+    for _ in range(max_wait):
+        r = run_js("""
+(function(){
+  var w = window;
+  for(var k in w){ try{ if(w[k] && typeof w[k].activeChart==='function') return 'ready'; }catch(e){} }
+  return 'not_ready';
+})()
+""")
+        if r == 'ready':
+            return True
+        time.sleep(1)
+    return False
+
+ws.send(json.dumps({"id": 999, "method": "Page.enable", "params": {}}))
+ws.recv()
+
+for sym in symbols:
+    print(f"Processing {sym}...")
+
+    # ── רמות תקופה-קודמת מ-tvdatafeed (לפני הניווט — משיכה ברשת) ──
+    pl = tv_hist.prev_levels(sym, exch_map.get(sym, 'NASDAQ'))
+
+    navigate(f"https://www.tradingview.com/chart/?symbol={sym}")
+    time.sleep(8)
+    if not wait_for_widget(max_wait=15):
+        print(f"  SKIP: widget not ready for {sym}")
+        continue
+    time.sleep(2)
+
+    lines = []
+    lv = levels52.get(sym, {})
+
+    # 52 שבועות — כחול
+    if lv.get('price_52_week_high'):
+        lines.append({'price': lv['price_52_week_high'], 'label': f"52W High ${round(lv['price_52_week_high'],2)}", 'color': COL_BLUE})
+    if lv.get('price_52_week_low'):
+        lines.append({'price': lv['price_52_week_low'], 'label': f"52W Low ${round(lv['price_52_week_low'],2)}", 'color': COL_BLUE})
+
+    # חודש-שעבר — כתום
+    if pl.get('m_high'):
+        lines.append({'price': pl['m_high'], 'label': f"Prev Month High ${round(pl['m_high'],2)}", 'color': COL_ORANGE})
+    if pl.get('m_low'):
+        lines.append({'price': pl['m_low'], 'label': f"Prev Month Low ${round(pl['m_low'],2)}", 'color': COL_ORANGE})
+
+    # שבוע-שעבר — ירוק
+    if pl.get('w_high'):
+        lines.append({'price': pl['w_high'], 'label': f"Prev Week High ${round(pl['w_high'],2)}", 'color': COL_GREEN})
+    if pl.get('w_low'):
+        lines.append({'price': pl['w_low'], 'label': f"Prev Week Low ${round(pl['w_low'],2)}", 'color': COL_GREEN})
+
+    # אתמול — צהוב מקווקו
+    if pl.get('y_high'):
+        lines.append({'price': pl['y_high'], 'label': f"Yest High ${round(pl['y_high'],2)}", 'color': COL_YELLOW, 'dash': True})
+    if pl.get('y_low'):
+        lines.append({'price': pl['y_low'], 'label': f"Yest Low ${round(pl['y_low'],2)}", 'color': COL_YELLOW, 'dash': True})
+    if pl.get('y_close'):
+        lines.append({'price': pl['y_close'], 'label': f"Yest Close ${round(pl['y_close'],2)}", 'color': COL_YELLOW, 'dash': True})
+
+    if not lines:
+        print(f"  SKIP: no levels for {sym}")
+        continue
+
+    js_lines = ""
+    for line in lines:
+        style = 2 if line.get('dash') else 0   # 2=dashed, 0=solid
+        js_lines += f"""
+    chart.createShape({{price:{line['price']}}}, {{shape:'horizontal_line', text:'{line['label']}', overrides:{{linecolor:'{line['color']}',linewidth:2,linestyle:{style},showLabel:true,textcolor:'{line['color']}',fontsize:28}}}});"""
+
+    result = run_js(f"""
+(function(){{
+  try {{
+    var w = window, widget = null;
+    for (var k in w) {{ try {{ if (w[k] && typeof w[k].activeChart === 'function') {{ widget = w[k]; break; }} }} catch(e) {{}} }}
+    if (!widget) return 'no_widget';
+    var chart = widget.activeChart();
+    chart.removeAllShapes();
+    {js_lines}
+    return 'ok';
+  }} catch(e) {{ return 'err:'+e.message; }}
+}})()
+""")
+    print(f"  draw : {result} ({len(lines)} lines)")
+
+    time.sleep(3)
+    save = run_js("""
+(function(){
+  try {
+    var w = window, widget = null;
+    for (var k in w) { try { if (w[k] && typeof w[k].activeChart === 'function') { widget = w[k]; break; } } catch(e) {} }
+    if (!widget) return 'no_widget';
+    if (typeof widget.saveChartToServer === 'function') { widget.saveChartToServer(null, null, {}); return 'saved'; }
+    if (typeof widget.save === 'function') { widget.save(function(){}); return 'saved'; }
+    return 'no_save_fn';
+  } catch(e) { return 'err:'+e.message; }
+})()
+""")
+    print(f"  save : {save}")
+    time.sleep(2)
+
+ws.close()
+print(f"\nAll done — draw {WL} (רמות מ-TradingView: אתמול/שבוע/חודש מ-tvdatafeed, 52ש מ-scanner).")

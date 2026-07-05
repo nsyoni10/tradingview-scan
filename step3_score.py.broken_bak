@@ -1,0 +1,40 @@
+import json
+
+def score_ticker(t):
+    s = 0
+    rsi = t['rsi']
+    if rsi < 30: s += 2
+    elif rsi < 45: s += 1
+    elif rsi > 70: s -= 2
+    elif rsi > 60: s -= 1
+    if t['macd'] > t['macd_signal']: s += 1
+    else: s -= 1
+    p, sma20, sma50 = t['price'], t['sma20'], t['sma50']
+    if p > sma20 > sma50: s += 2
+    elif p < sma20 < sma50: s -= 2
+    return s
+
+long_res = json.load(open('_trading_analysis_long.json'))
+short_res = json.load(open('_trading_analysis_short.json'))
+
+for t in long_res: t['score'] = score_ticker(t)
+for t in short_res: t['score'] = score_ticker(t)
+
+# TOP 10 LONG: STRONG BUY first (highest score), then rest (highest score)
+strong_buy = sorted([t for t in long_res if t['rec']=='STRONG BUY'], key=lambda x: -x['score'])
+rest_long  = sorted([t for t in long_res if t['rec']!='STRONG BUY'], key=lambda x: -x['score'])
+top10_long = (strong_buy + rest_long)[:10]
+
+# TOP 10 SHORT: STRONG SELL first (lowest score), then rest (lowest score)
+strong_sell = sorted([t for t in short_res if t['rec']=='STRONG SELL'], key=lambda x: x['score'])
+rest_short  = sorted([t for t in short_res if t['rec']!='STRONG SELL'], key=lambda x: x['score'])
+top10_short = (strong_sell + rest_short)[:10]
+
+json.dump(top10_long, open('_top10_long.json','w'), indent=2)
+json.dump(top10_short, open('_top10_short.json','w'), indent=2)
+
+print('TOP 10 LONG:')
+for t in top10_long: print(f"  {t['symbol']:8} score={t['score']:+d}  rsi={t['rsi']:.1f}  rec={t['rec']}")
+print()
+print('TOP 10 SHORT:')
+for t in top10_short: print(f"  {t['symbol']:8} score={t['score']:+d}  rsi={t['rsi']:.1f}  rec={t['rec']}")
