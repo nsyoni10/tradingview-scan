@@ -13,6 +13,15 @@ import csv
 import json
 import sys
 
+# Windows: the console codepage (cp1255 here) cannot encode the status emoji
+# (OK / BAD / the status icons), so printing the summary raised UnicodeEncodeError.
+# Force UTF-8 on stdout/stderr instead of relying on PYTHONIOENCODING.
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError):
+        pass
+
 from openpyxl import Workbook
 from openpyxl.formatting.rule import ColorScaleRule
 from openpyxl.styles import Alignment, Font, PatternFill
