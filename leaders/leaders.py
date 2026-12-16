@@ -8,7 +8,7 @@
   python leaders.py probe            קריאה בלבד: מוצא את הרשימה הירוקה ומראה כמה מניות יש בה
   python leaders.py run --dry-run    סורק ומדפיס מה היה מתווסף, בלי לכתוב
   python leaders.py run              סורק ומוסיף לרשימה הירוקה
-  python leaders.py test FILE.json   מריץ את לוגיקת הסינון על נתונים שמורים (בלי TradingView)
+  python leaders.py test FILE.json [--allow-no-sector]   לוגיקת הסינון על נתונים שמורים (בלי TradingView)
 
 דגלים: --top 20  --shift 0|1 (0 = פרה־מרקט, 1 = כשהשוק פתוח; ברירת מחדל: אוטומטי)
 """
@@ -94,10 +94,11 @@ def _threshold(values, frac):
     return v[k - 1]
 
 
-def select(rows, etf, top=TOP_N, existing=(), t1=None, t3=None, rvol_days=3):
+def select(rows, etf, top=TOP_N, existing=(), t1=None, t3=None, rvol_days=3, allow_no_sector=False):
     """rows: dict עם symbol, close, SMA50, SMA150, price_52_week_high, Perf.1M, Perf.3M,
     rv1..rv3, premarket_change, premarket_volume, average_volume_10d_calc, sector, industry.
-    etf: {symbol: {'Perf.1M':..,'Perf.3M':..}}. מחזיר (picks, stats)."""
+    etf: {symbol: {'Perf.1M':..,'Perf.3M':..}}.
+    מחזיר (picks, stats, detail) — detail הוא שורה לכל מניה עם סיבת מעבר/פסילה."""
     p1 = [r.get('Perf.1M') for r in rows]
     p3 = [r.get('Perf.3M') for r in rows]
     t1 = _threshold(p1, TOP_DECILE) if t1 is None else t1
@@ -107,51 +108,110 @@ def select(rows, etf, top=TOP_N, existing=(), t1=None, t3=None, rvol_days=3):
         av = r.get('average_volume_10d_calc') or 0
         pmr.append((r.get('premarket_volume') or 0) / av if av else None)
     pc1, pc3, pcpm = _rank_pct(p1), _rank_pct(p3), _rank_pct(pmr)
-    spy = etf.get(SPY, {})
-    stats = {'universe': len(rows), 'T1': round(t1, 2), 'T3': round(t3, 2), 'fail': {}}
-    out = []
-
-    def fail(why):
-        stats['fail'][why] = stats['fail'].get(why, 0) + 1
+    spy = etf.get(SPY)
+    if not spy:
+        raise RuntimeError('אין נתוני ביצועים ל-SPY — אי אפשר לבדוק חוזק יחסי')
+    stats = {'universe': len(rows), 'T1': round(t1, 2), 'T3': round(t3, 2), 'fail': {}, 'no_sector': []}
+    out, detail = [], []
 
     for i, r in enumerate(rows):
         c = r.get('close')
         a1, a3 = r.get('Perf.1M'), r.get('Perf.3M')
-        if c is None or c < MIN_PRICE:
-            fail('מחיר'); continue
-        if not ((a3 is not None and a3 >= t3) or (a1 is not None and a1 >= t1)):
-            fail('לא בעשירון העליון'); continue
-        if a1 is None or a3 is None or a1 <= spy.get('Perf.1M', -1e9) or a3 <= spy.get('Perf.3M', -1e9):
-            fail('לא מנצחת את SPY'); continue
         e = sector_etf(r.get('sector'), r.get('industry'))
-        flag = ''
-        if e and e in etf:
-            if a1 <= etf[e]['Perf.1M'] or a3 <= etf[e]['Perf.3M']:
-                fail('לא מנצחת את תעודת הסקטור'); continue
-        else:
-            flag = 'ללא תעודת סקטור'
-        s50, s150, hi = r.get('SMA50'), r.get('SMA150'), r.get('price_52_week_high')
-        if not (s50 and s150 and hi and c > s50 and c > s150 and c >= NEAR_HIGH * hi):
-            fail('מגמה'); continue
         rv = [r.get('rv%d' % k) for k in range(1, rvol_days + 1)]
         rvmax = max([x for x in rv if x is not None] or [0])
-        if rvmax < RVOL_MIN:
-            fail('RVOL'); continue
-        if not (r.get('premarket_change') or 0) > 0:
-            fail('פער פרה־מרקט לא חיובי'); continue
-        if pcpm[i] < PM_PCT_MIN:
-            fail('נפח פרה־מרקט נמוך'); continue
+        s50, s150, hi = r.get('SMA50'), r.get('SMA150'), r.get('price_52_week_high')
+        d = {'symbol': r['symbol'], 'sector': r.get('sector') or '', 'industry': r.get('industry') or '',
+             'etf': e or '', 'close': c, 'perf1m': a1, 'perf3m': a3, 'rvol_max': round(rvmax, 2),
+             'pm_change': r.get('premarket_change'), 'pm_ratio': round(pmr[i], 4) if pmr[i] is not None else None,
+             'pm_pct': round(100 * pcpm[i]), 'result': '', 'reason': ''}
+        why = None
+        if c is None or c < MIN_PRICE:
+            why = 'מחיר מתחת ל-$%d' % MIN_PRICE
+        elif not ((a3 is not None and a3 >= t3) or (a1 is not None and a1 >= t1)):
+            why = 'לא בעשירון העליון (1M או 3M)'
+        elif a1 <= spy['Perf.1M'] or a3 <= spy['Perf.3M']:
+            why = 'לא מנצחת את SPY ב-1M וב-3M'
+        elif not e or e not in etf:
+            if allow_no_sector:
+                d['reason'] = 'ללא בדיקת סקטור'
+            else:
+                why = 'סקטור לא ידוע (%s / %s)' % (r.get('sector') or '-', r.get('industry') or '-')
+                stats['no_sector'].append(r['symbol'])
+        elif a1 <= etf[e]['Perf.1M'] or a3 <= etf[e]['Perf.3M']:
+            why = 'לא מנצחת את %s ב-1M וב-3M' % e
+        if why is None:
+            if not (s50 and s150 and hi):
+                why = 'חסרים ממוצעים או שיא'
+            elif not c > s50:
+                why = 'מתחת ל-SMA50'
+            elif not c > s150:
+                why = 'מתחת ל-SMA150'
+            elif c < NEAR_HIGH * hi:
+                why = 'יותר מ-15%% מתחת לשיא (%.0f%%)' % (100 * (1 - c / hi))
+            elif rvmax < RVOL_MIN:
+                why = 'RVOL מקסימלי %.2f מתחת ל-%.1f' % (rvmax, RVOL_MIN)
+            elif not (r.get('premarket_change') or 0) > 0:
+                why = 'פער פרה־מרקט לא חיובי'
+            elif pcpm[i] < PM_PCT_MIN:
+                why = 'נפח פרה־מרקט באחוזון %d (צריך %d)' % (round(100 * pcpm[i]), round(100 * PM_PCT_MIN))
+        if why:
+            d['result'], d['reason'] = 'נפסלה', why
+            key = why.split(' (')[0].split(' %')[0]
+            for k in ('RVOL', 'נפח פרה־מרקט', 'יותר מ-15%', 'לא מנצחת את'):
+                if key.startswith(k):
+                    key = k
+            stats['fail'][key] = stats['fail'].get(key, 0) + 1
+            detail.append(d)
+            continue
         score = 0.4 * pc3[i] + 0.4 * pc1[i] + 0.2 * pcpm[i]
-        out.append({'symbol': r['symbol'], 'score': round(100 * score, 1), 'close': c,
+        d['result'] = 'עברה'
+        d['reason'] = d['reason'] or 'עברה את כל הכללים'
+        d['score'] = round(100 * score, 1)
+        detail.append(d)
+        out.append({'symbol': r['symbol'], 'score': d['score'], 'close': c,
                     'perf1m': round(a1, 1), 'perf3m': round(a3, 1), 'rvol': round(rvmax, 2),
                     'pm_change': round(r.get('premarket_change') or 0, 2),
-                    'pm_ratio': round(pmr[i] or 0, 4), 'etf': e, 'flag': flag})
+                    'pm_ratio': round(pmr[i] or 0, 4), 'etf': e,
+                    'flag': '' if (e and e in etf) else 'ללא תעודת סקטור'})
     out.sort(key=lambda x: -x['score'])
     have = set(existing)
     stats['passed'] = len(out)
     stats['already_in_green'] = [x['symbol'] for x in out if x['symbol'] in have]
     picks = [x for x in out if x['symbol'] not in have][:top]
-    return picks, stats
+    pickset = {p['symbol'] for p in picks}
+    for d in detail:
+        if d['result'] == 'עברה':
+            d['result'] = 'תתווסף' if d['symbol'] in pickset else ('כבר בירוקה' if d['symbol'] in have else 'מחוץ ל-%d הראשונות' % top)
+    return picks, stats, detail
+
+
+def sanity(rows, etf, shift):
+    """בדיקות שמונעות ריצה שקטה על נתונים חסרים. מחזיר (errors, warnings)."""
+    err, warn = [], []
+    if len(rows) < 800:
+        err.append('היקום קטן מדי (%d מניות, מצופה כ-1,700). הסקרינר לא החזיר את כל המניות.' % len(rows))
+    need = [SPY] + sorted(set(SECTOR_ETF.values()))
+    miss = [s for s in need if s not in etf]
+    if miss:
+        err.append('חסרים נתוני ביצועים לתעודות: ' + ', '.join(miss))
+    if rows:
+        ns = sum(1 for r in rows if not sector_etf(r.get('sector'), r.get('industry')))
+        if ns > 0.2 * len(rows):
+            err.append('ל-%d מתוך %d מניות אין סקטור מוכר. נתוני הסקטור לא הגיעו מהסקרינר.' % (ns, len(rows)))
+        elif ns:
+            warn.append('ל-%d מניות אין סקטור מוכר. הן נפסלות ומופיעות בקובץ הפירוט.' % ns)
+        pm = sum(1 for r in rows if (r.get('premarket_volume') or 0) > 0)
+        if shift == 0 and pm < 0.2 * len(rows):
+            err.append('רק ל-%d מניות יש נפח פרה־מרקט. כנראה שהריצה לא בשעות הפרה־מרקט (04:00-09:30 ET).' % pm)
+        for k in ('Perf.1M', 'Perf.3M', 'SMA50', 'SMA150', 'rv1'):
+            n = sum(1 for r in rows if r.get(k) is None)
+            if n > 0.2 * len(rows):
+                err.append('לשדה %s חסרים ערכים ב-%d מניות.' % (k, n))
+    t = now_et()
+    if shift == 0 and not (t.weekday() < 5 and (4, 0) <= (t.hour, t.minute) < (9, 30)):
+        warn.append('השעה בניו יורק %s, לא פרה־מרקט. התוצאה לא תייצג ריצה של 15:00.' % t.strftime('%a %H:%M'))
+    return err, warn
 
 
 # ─── שליפת נתונים מהסקרינר של TradingView ───────────────────────────────────
@@ -223,27 +283,46 @@ def fetch_data(shift, tv=None):
 
 
 # ─── הדפסה ושמירה ────────────────────────────────────────────────────────────
-def report(picks, stats, title):
+def report(picks, stats, detail, title):
     print('\n' + title)
     print('יקום: %d | סף 1M: %s%% | סף 3M: %s%% | עברו הכל: %d | כבר בירוקה: %d'
           % (stats['universe'], stats['T1'], stats['T3'], stats['passed'], len(stats['already_in_green'])))
     if stats['fail']:
-        print('נפסלו: ' + ', '.join('%s %d' % kv for kv in sorted(stats['fail'].items(), key=lambda x: -x[1])))
-    print('%-4s %-14s %6s %8s %7s %7s %6s %7s  %s' % ('#', 'מניה', 'ציון', 'מחיר', '1M%', '3M%', 'RVOL', 'פער%', 'הערה'))
+        print('נפסלו לפי הכלל הראשון שנכשל: ' + ', '.join('%s %d' % kv for kv in sorted(stats['fail'].items(), key=lambda x: -x[1])))
+    if stats.get('no_sector'):
+        print('⚠️ נפסלו כי אין להן סקטור מוכר (%d): %s' % (len(stats['no_sector']), ', '.join(stats['no_sector'][:30])))
+    print('\n%-4s %-14s %6s %8s %7s %7s %6s %7s %5s  %s' % ('#', 'מניה', 'ציון', 'מחיר', '1M%', '3M%', 'RVOL', 'פער%', 'PM%', 'סקטור'))
     for k, p in enumerate(picks, 1):
-        print('%-4d %-14s %6.1f %8.2f %7.1f %7.1f %6.2f %7.2f  %s' % (
+        dd = next((d for d in detail if d['symbol'] == p['symbol']), {})
+        print('%-4d %-14s %6.1f %8.2f %7.1f %7.1f %6.2f %7.2f %5s  %s' % (
             k, p['symbol'], p['score'], p['close'], p['perf1m'], p['perf3m'], p['rvol'], p['pm_change'],
-            p['flag'] or (p['etf'] or '')))
+            dd.get('pm_pct', ''), p['flag'] or (p['etf'] or '')))
     if not picks:
         print('אין מניות חדשות להוספה היום.')
+    # מניות חזקות שנפסלו בכלל אחד מאוחר: כדי לראות מה כמעט נכנס ולמה לא
+    late = ('מתחת ל-SMA50', 'מתחת ל-SMA150', 'יותר מ-15', 'RVOL', 'פער פרה', 'נפח פרה')
+    near = [d for d in detail if d['result'] == 'נפסלה' and d['reason'].startswith(late)]
+    if near:
+        print('\nחזקות שנפסלו בכלל אחד (%d, עד 15 מוצגות):' % len(near))
+        for d in near[:15]:
+            print('  %-14s 1M %6.1f%%  3M %6.1f%%  — %s' % (d['symbol'], d['perf1m'] or 0, d['perf3m'] or 0, d['reason']))
 
 
-def save(picks, stats, tag):
+def save(picks, stats, detail, tag):
+    import csv
     os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, 'leaders_%s_%s.json' % (datetime.now().strftime('%Y-%m-%d_%H%M'), tag))
-    with open(path, 'w', encoding='utf-8') as f:
+    base = os.path.join(OUT_DIR, 'leaders_%s_%s' % (datetime.now().strftime('%Y-%m-%d_%H%M'), tag))
+    with open(base + '.json', 'w', encoding='utf-8') as f:
         json.dump({'picks': picks, 'stats': stats}, f, ensure_ascii=False, indent=1)
-    return path
+    cols = ['symbol', 'result', 'reason', 'score', 'close', 'perf1m', 'perf3m', 'rvol_max', 'pm_change', 'pm_ratio',
+            'pm_pct', 'sector', 'industry', 'etf']
+    order = {'תתווסף': 0, 'כבר בירוקה': 1}
+    rows = sorted(detail, key=lambda d: (order.get(d['result'], 2 if d['result'] != 'נפסלה' else 3), -(d['perf3m'] or -999)))
+    with open(base + '_detail.csv', 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction='ignore')
+        w.writeheader()
+        w.writerows(rows)
+    return base + '.json', base + '_detail.csv'
 
 
 # ─── פקודות ──────────────────────────────────────────────────────────────────
@@ -261,10 +340,11 @@ def main():
 
     if cmd == 'test':
         d = json.load(open(sys.argv[2], encoding='utf-8'))
-        picks, stats = select(d['rows'], d['etf'], top=top, t1=d.get('T1'), t3=d.get('T3'), rvol_days=2)
+        picks, stats, detail = select(d['rows'], d['etf'], top=top, t1=d.get('T1'), t3=d.get('T3'), rvol_days=2,
+                                      allow_no_sector='--allow-no-sector' in sys.argv)
         stats['universe'] = d.get('universe_count', stats['universe'])
-        report(picks, stats, 'Leaders — בדיקה על נתונים שמורים (%s). שום דבר לא נכתב.' % d.get('asof', ''))
-        print('נשמר: ' + save(picks, stats, 'test'))
+        report(picks, stats, detail, 'Leaders — בדיקה על נתונים שמורים (%s). שום דבר לא נכתב.' % d.get('asof', ''))
+        print('נשמר: ' + ' | '.join(save(picks, stats, detail, 'test')))
         return 0
 
     from tv_green import TV, read_green, symbols_of, append_green
@@ -285,13 +365,19 @@ def main():
         t = now_et()
         print('Leaders — %s ET, shift=%d (%s)' % (t.strftime('%Y-%m-%d %H:%M'), shift, 'פרה־מרקט' if shift == 0 else 'שוק פתוח'))
         rows, etf, how = fetch_data(shift, tv)
-        if not rows:
-            print('❌ הסקרינר לא החזיר מניות')
+        print('מקור הנתונים: %s | מניות ביקום: %d | תעודות: %d' % ('TradingView Desktop' if how == 'tv' else 'סקרינר ישיר', len(rows), len(etf)))
+        err, warn = sanity(rows, etf, shift)
+        for w in warn:
+            print('⚠️ ' + w)
+        if err:
+            for e in err:
+                print('❌ ' + e)
+            print('❌ עצרתי. לא נכתב כלום לרשימה הירוקה.')
             return 1
-        picks, stats = select(rows, etf, top=top, existing=existing, rvol_days=3 if shift == 0 else 2)
+        picks, stats, detail = select(rows, etf, top=top, existing=existing, rvol_days=3 if shift == 0 else 2)
         stats['source'] = how
-        report(picks, stats, 'Leaders — %d מניות %s' % (len(picks), 'היו מתווספות (dry-run, לא נכתב כלום)' if dry else 'להוספה לרשימה הירוקה'))
-        print('נשמר: ' + save(picks, stats, 'dry' if dry else 'run'))
+        report(picks, stats, detail, 'Leaders — %d מניות %s' % (len(picks), 'היו מתווספות (dry-run, לא נכתב כלום)' if dry else 'להוספה לרשימה הירוקה'))
+        print('נשמר: ' + ' | '.join(save(picks, stats, detail, 'dry' if dry else 'run')))
         if dry or not picks:
             return 0
         r = append_green(tv, [p['symbol'] for p in picks])
