@@ -16,7 +16,24 @@ except Exception:
     pass
 
 COLOR = 'green'
-TV_EXE = os.environ.get('TV_EXE', r'C:\Program Files\WindowsApps\TradingView.Desktop_3.2.0.7916_x64__n534cwy3pjxzj\TradingView.exe')
+def _find_tv_exe():
+    """TV_EXE מהסביבה אם הוגדר; אחרת הגרסה המותקנת האחרונה ב-WindowsApps (הנתיב כולל מספר גרסה ומשתנה בעדכון)."""
+    env = os.environ.get('TV_EXE')
+    if env:
+        return env
+    try:  # התיקייה WindowsApps חסומה לרשימת קבצים, לכן שואלים את Windows איפה מותקנת החבילה
+        out = subprocess.run(['powershell', '-NoProfile', '-Command',
+                              "(Get-AppxPackage -Name TradingView.Desktop | Select-Object -First 1).InstallLocation"],
+                             capture_output=True, text=True, timeout=30).stdout.strip()
+        exe = os.path.join(out, 'TradingView.exe') if out else ''
+        if exe and os.path.exists(exe):
+            return exe
+    except Exception:
+        pass
+    return r'C:\Program Files\WindowsApps\TradingView.Desktop_3.2.0.7916_x64__n534cwy3pjxzj\TradingView.exe'
+
+
+TV_EXE = _find_tv_exe()
 HERE = os.path.dirname(os.path.abspath(__file__))
 BACKUP_DIR = os.path.join(HERE, 'backups', 'green')
 
