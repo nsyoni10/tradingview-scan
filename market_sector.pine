@@ -1,0 +1,107 @@
+//@version=6
+indicator("Checkup market-sector alignment", calc_bars_count = 300)
+// Sector of the stock from TradingView (syminfo.sector / syminfo.industry). Non-US stocks get no sector ETF (neutral).
+ind = syminfo.industry
+sec = syminfo.sector
+key = syminfo.country != "US" ? "NONE" : ind == "Semiconductors" ? "SEMI" : ind == "Biotechnology" ? "BIO" : ind == "Real Estate Investment Trusts" ? "REIT" : sec
+etfSym = key == "SEMI" ? "NASDAQ:SMH" : key == "BIO" ? "AMEX:XBI" : key == "REIT" ? "AMEX:XLRE" : key == "Electronic Technology" ? "AMEX:XLK" : key == "Technology Services" ? "AMEX:XLK" : key == "Health Technology" ? "AMEX:XLV" : key == "Health Services" ? "AMEX:XLV" : key == "Finance" ? "AMEX:XLF" : key == "Consumer Non-Durables" ? "AMEX:XLP" : key == "Retail Trade" ? "AMEX:XLY" : key == "Consumer Durables" ? "AMEX:XLY" : key == "Consumer Services" ? "AMEX:XLY" : key == "Producer Manufacturing" ? "AMEX:XLI" : key == "Industrial Services" ? "AMEX:XLI" : key == "Transportation" ? "AMEX:XLI" : key == "Commercial Services" ? "AMEX:XLI" : key == "Distribution Services" ? "AMEX:XLI" : key == "Energy Minerals" ? "AMEX:XLE" : key == "Process Industries" ? "AMEX:XLB" : key == "Non-Energy Minerals" ? "AMEX:XLB" : key == "Utilities" ? "AMEX:XLU" : key == "Communications" ? "AMEX:XLC" : "AMEX:SPY"
+secIdx = key == "SEMI" ? 1 : key == "BIO" ? 2 : key == "REIT" ? 3 : key == "Electronic Technology" ? 4 : key == "Technology Services" ? 5 : key == "Health Technology" ? 6 : key == "Health Services" ? 7 : key == "Finance" ? 8 : key == "Consumer Non-Durables" ? 9 : key == "Retail Trade" ? 10 : key == "Consumer Durables" ? 11 : key == "Consumer Services" ? 12 : key == "Producer Manufacturing" ? 13 : key == "Industrial Services" ? 14 : key == "Transportation" ? 15 : key == "Commercial Services" ? 16 : key == "Distribution Services" ? 17 : key == "Energy Minerals" ? 18 : key == "Process Industries" ? 19 : key == "Non-Energy Minerals" ? 20 : key == "Utilities" ? 21 : key == "Communications" ? 22 : 0
+p1 = key == "SEMI" ? "NASDAQ:NVDA" : key == "BIO" ? "NASDAQ:VRTX" : key == "REIT" ? "NYSE:PLD" : key == "Electronic Technology" ? "NASDAQ:NVDA" : key == "Technology Services" ? "NASDAQ:MSFT" : key == "Health Technology" ? "NYSE:LLY" : key == "Health Services" ? "NYSE:UNH" : key == "Finance" ? "NYSE:JPM" : key == "Consumer Non-Durables" ? "NYSE:PG" : key == "Retail Trade" ? "NASDAQ:AMZN" : key == "Consumer Durables" ? "NASDAQ:TSLA" : key == "Consumer Services" ? "NYSE:MCD" : key == "Producer Manufacturing" ? "NYSE:GE" : key == "Industrial Services" ? "NYSE:WM" : key == "Transportation" ? "NYSE:UNP" : key == "Commercial Services" ? "NASDAQ:CTAS" : key == "Distribution Services" ? "NYSE:GWW" : key == "Energy Minerals" ? "NYSE:XOM" : key == "Process Industries" ? "NASDAQ:LIN" : key == "Non-Energy Minerals" ? "NYSE:FCX" : key == "Utilities" ? "NYSE:NEE" : key == "Communications" ? "NASDAQ:META" : "AMEX:SPY"
+p2 = key == "SEMI" ? "NYSE:TSM" : key == "BIO" ? "NASDAQ:REGN" : key == "REIT" ? "NYSE:AMT" : key == "Electronic Technology" ? "NASDAQ:AAPL" : key == "Technology Services" ? "NYSE:ORCL" : key == "Health Technology" ? "NYSE:JNJ" : key == "Health Services" ? "NYSE:CVS" : key == "Finance" ? "NYSE:BRK.B" : key == "Consumer Non-Durables" ? "NYSE:KO" : key == "Retail Trade" ? "NYSE:HD" : key == "Consumer Durables" ? "NASDAQ:GM" : key == "Consumer Services" ? "NASDAQ:SBUX" : key == "Producer Manufacturing" ? "NYSE:CAT" : key == "Industrial Services" ? "NYSE:RSG" : key == "Transportation" ? "NYSE:UPS" : key == "Commercial Services" ? "NASDAQ:ADP" : key == "Distribution Services" ? "NASDAQ:FAST" : key == "Energy Minerals" ? "NYSE:CVX" : key == "Process Industries" ? "NYSE:SHW" : key == "Non-Energy Minerals" ? "NYSE:NEM" : key == "Utilities" ? "NYSE:SO" : key == "Communications" ? "NASDAQ:GOOGL" : "AMEX:SPY"
+p3 = key == "SEMI" ? "NASDAQ:AVGO" : key == "BIO" ? "NASDAQ:ALNY" : key == "REIT" ? "NASDAQ:EQIX" : key == "Electronic Technology" ? "NASDAQ:AVGO" : key == "Technology Services" ? "NASDAQ:PLTR" : key == "Health Technology" ? "NYSE:ABBV" : key == "Health Services" ? "NYSE:CI" : key == "Finance" ? "NYSE:V" : key == "Consumer Non-Durables" ? "NASDAQ:PEP" : key == "Retail Trade" ? "NYSE:LOW" : key == "Consumer Durables" ? "NYSE:F" : key == "Consumer Services" ? "NASDAQ:BKNG" : key == "Producer Manufacturing" ? "NYSE:ETN" : key == "Industrial Services" ? "NYSE:PWR" : key == "Transportation" ? "NASDAQ:CSX" : key == "Commercial Services" ? "NASDAQ:PAYX" : key == "Distribution Services" ? "NYSE:SYY" : key == "Energy Minerals" ? "NYSE:COP" : key == "Process Industries" ? "NYSE:APD" : key == "Non-Energy Minerals" ? "NYSE:SCCO" : key == "Utilities" ? "NYSE:DUK" : key == "Communications" ? "NASDAQ:NFLX" : "AMEX:SPY"
+p4 = key == "SEMI" ? "NASDAQ:AMD" : key == "BIO" ? "NASDAQ:INSM" : key == "REIT" ? "NYSE:WELL" : key == "Electronic Technology" ? "NASDAQ:AMD" : key == "Technology Services" ? "NYSE:CRM" : key == "Health Technology" ? "NYSE:MRK" : key == "Health Services" ? "NYSE:ELV" : key == "Finance" ? "NYSE:MA" : key == "Consumer Non-Durables" ? "NYSE:PM" : key == "Retail Trade" ? "NYSE:TJX" : key == "Consumer Durables" ? "NYSE:DHI" : key == "Consumer Services" ? "NASDAQ:MAR" : key == "Producer Manufacturing" ? "NASDAQ:HON" : key == "Industrial Services" ? "NYSE:EME" : key == "Transportation" ? "NYSE:NSC" : key == "Commercial Services" ? "NASDAQ:CPRT" : key == "Distribution Services" ? "NYSE:CAH" : key == "Energy Minerals" ? "NYSE:EOG" : key == "Process Industries" ? "NYSE:ECL" : key == "Non-Energy Minerals" ? "NYSE:NUE" : key == "Utilities" ? "NASDAQ:CEG" : key == "Communications" ? "NYSE:T" : "AMEX:SPY"
+p5 = key == "SEMI" ? "NASDAQ:MU" : key == "BIO" ? "NASDAQ:GILD" : key == "REIT" ? "NYSE:SPG" : key == "Electronic Technology" ? "NASDAQ:MU" : key == "Technology Services" ? "NYSE:NOW" : key == "Health Technology" ? "NYSE:ABT" : key == "Health Services" ? "NYSE:HCA" : key == "Finance" ? "NYSE:BAC" : key == "Consumer Non-Durables" ? "NASDAQ:MDLZ" : key == "Retail Trade" ? "NASDAQ:ORLY" : key == "Consumer Durables" ? "NYSE:LEN" : key == "Consumer Services" ? "NASDAQ:HLT" : key == "Producer Manufacturing" ? "NYSE:DE" : key == "Industrial Services" ? "NYSE:URI" : key == "Transportation" ? "NYSE:FDX" : key == "Commercial Services" ? "NASDAQ:VRSK" : key == "Distribution Services" ? "NYSE:WCC" : key == "Energy Minerals" ? "NYSE:OXY" : key == "Process Industries" ? "NYSE:DD" : key == "Non-Energy Minerals" ? "NASDAQ:STLD" : key == "Utilities" ? "NYSE:VST" : key == "Communications" ? "NYSE:VZ" : "AMEX:SPY"
+p6 = key == "SEMI" ? "NASDAQ:LRCX" : key == "BIO" ? "NASDAQ:AMGN" : key == "REIT" ? "NYSE:O" : key == "Electronic Technology" ? "NASDAQ:CSCO" : key == "Technology Services" ? "NASDAQ:ADBE" : key == "Health Technology" ? "NYSE:TMO" : key == "Health Services" ? "NYSE:MCK" : key == "Finance" ? "NYSE:WFC" : key == "Consumer Non-Durables" ? "NYSE:CL" : key == "Retail Trade" ? "NYSE:AZO" : key == "Consumer Durables" ? "NYSE:PHM" : key == "Consumer Services" ? "NYSE:CMG" : key == "Producer Manufacturing" ? "NYSE:PH" : key == "Industrial Services" ? "NYSE:ACM" : key == "Transportation" ? "NASDAQ:ODFL" : key == "Commercial Services" ? "NYSE:EFX" : key == "Distribution Services" ? "NASDAQ:POOL" : key == "Energy Minerals" ? "NYSE:DVN" : key == "Process Industries" ? "NYSE:DOW" : key == "Non-Energy Minerals" ? "NYSE:VMC" : key == "Utilities" ? "NASDAQ:AEP" : key == "Communications" ? "NASDAQ:TMUS" : "AMEX:SPY"
+p7 = key == "SEMI" ? "NASDAQ:AMAT" : key == "BIO" ? "NASDAQ:ARGX" : key == "REIT" ? "NYSE:PSA" : key == "Electronic Technology" ? "NASDAQ:QCOM" : key == "Technology Services" ? "NASDAQ:INTU" : key == "Health Technology" ? "NASDAQ:ISRG" : key == "Health Services" ? "NYSE:COR" : key == "Finance" ? "NYSE:GS" : key == "Consumer Non-Durables" ? "NYSE:MO" : key == "Retail Trade" ? "NASDAQ:ROST" : key == "Consumer Durables" ? "NYSE:DECK" : key == "Consumer Services" ? "NYSE:RCL" : key == "Producer Manufacturing" ? "NYSE:EMR" : key == "Industrial Services" ? "NYSE:MTZ" : key == "Transportation" ? "NYSE:DAL" : key == "Commercial Services" ? "NYSE:OMC" : key == "Distribution Services" ? "NYSE:MCK" : key == "Energy Minerals" ? "NASDAQ:FANG" : key == "Process Industries" ? "NYSE:PPG" : key == "Non-Energy Minerals" ? "NYSE:MLM" : key == "Utilities" ? "NYSE:SRE" : key == "Communications" ? "NYSE:DIS" : "AMEX:SPY"
+p8 = key == "SEMI" ? "NASDAQ:QCOM" : key == "BIO" ? "NASDAQ:BIIB" : key == "REIT" ? "NYSE:DLR" : key == "Electronic Technology" ? "NYSE:ANET" : key == "Technology Services" ? "NASDAQ:PANW" : key == "Health Technology" ? "NASDAQ:AMGN" : key == "Health Services" ? "NYSE:HUM" : key == "Finance" ? "NYSE:MS" : key == "Consumer Non-Durables" ? "NYSE:EL" : key == "Retail Trade" ? "NYSE:TGT" : key == "Consumer Durables" ? "NYSE:GRMN" : key == "Consumer Services" ? "NASDAQ:ABNB" : key == "Producer Manufacturing" ? "NYSE:ITW" : key == "Industrial Services" ? "NYSE:FIX" : key == "Transportation" ? "NYSE:UBER" : key == "Commercial Services" ? "NYSE:BAH" : key == "Distribution Services" ? "NYSE:COR" : key == "Energy Minerals" ? "NYSE:HAL" : key == "Process Industries" ? "NYSE:IFF" : key == "Non-Energy Minerals" ? "NYSE:AA" : key == "Utilities" ? "NYSE:D" : key == "Communications" ? "NASDAQ:CHTR" : "AMEX:SPY"
+
+f() =>
+    s20 = ta.sma(close, 20)
+    s50 = ta.sma(close, 50)
+    a = ta.atr(14)
+    r = ta.rsi(close, 14)
+    roc63 = (close / close[63] - 1) * 100
+    roc20 = (close / close[20] - 1) * 100
+    upv = math.sum(close > close[1] ? volume : 0, 10)
+    dnv = math.sum(close < close[1] ? volume : 0, 10)
+    ud = dnv > 0 ? upv / dnv : 2.0
+    ext = (close - s20) / a
+    body = math.abs(close - open)
+    upW = high - math.max(open, close)
+    loW = math.min(open, close) - low
+    nearHi = high >= ta.highest(high, 20) * 0.98
+    shoot = upW >= 2 * body and loW <= body and nearHi
+    hang = loW >= 2 * body and upW <= body * 0.5 and nearHi
+    bEng = close < open and close[1] > open[1] and open >= close[1] and close <= open[1] and nearHi
+    revNow = shoot or hang or bEng
+    rev3 = revNow or revNow[1] or revNow[2]
+    vma = ta.sma(volume, 50)
+    gapUp = open - close[1] > 1.5 * a[1] and volume > 2 * vma
+    gapLow = ta.valuewhen(gapUp, low, 0)
+    gapRecent = ta.barssince(gapUp) <= 5
+    faded = gapRecent and close < gapLow
+    [close, s20, s50, s50 > s50[10] ? 1.0 : 0.0, r, roc63, roc20, ud, ext, rev3 ? 1.0 : 0.0, faded ? 1.0 : 0.0, gapRecent ? 1.0 : 0.0]
+
+trendPts(c, s20, s50, s50up, ud) =>
+    p = 0.0
+    p += c > s50 and s50up == 1.0 ? 10 : c > s50 ? 5 : 0
+    p += c > s20 ? 5 : 0
+    p += s20 > s50 ? 5 : 0
+    p += ud >= 1.2 ? 10 : ud >= 1.0 ? 5 : 0
+    p
+
+[mC, m20, m50, mUp, mR, m63, m20r, mUd, mExt, mRev, mF, mG] = request.security("AMEX:SPY", "D", f())
+[eC, e20, e50, eUp, eR, e63, e20r, eUd, eExt, eRev, eF, eG] = request.security(etfSym, "D", f())
+[sC, s20, s50, sUp, sR, s63, s20r, sUd, sExt, sRev, sF, sG] = f()
+
+marketScore = trendPts(mC, m20, m50, mUp, mUd)
+sectorTrend = trendPts(eC, e20, e50, eUp, eUd) * 20.0 / 30.0
+rsSec = e20r - m20r
+sectorScore = sectorTrend + (rsSec > 0 ? 10 : rsSec > -2 ? 5 : 0)
+
+leaderPts(c, s20, s50, r, ext, rev, faded) =>
+    p = 0.0
+    p += c > s50 and c > s20 ? 4 : c > s50 ? 2 : 0
+    p += ext <= 2 and r < 75 ? 4.33 : ext <= 3 and r < 80 ? 2 : 0
+    p -= rev == 1.0 ? 3 : 0
+    p -= faded == 1.0 ? 2 : 0
+    math.max(p, 0)
+
+[c1, a1, b1, u1, r1, q1, w1, d1, x1, v1, f1, g1] = request.security(p1, "D", f())
+[c2, a2, b2, u2, r2, q2, w2, d2, x2, v2, f2, g2] = request.security(p2, "D", f())
+[c3, a3, b3, u3, r3, q3, w3, d3, x3, v3, f3, g3] = request.security(p3, "D", f())
+[c4, a4, b4, u4, r4, q4, w4, d4, x4, v4, f4, g4] = request.security(p4, "D", f())
+[c5, a5, b5, u5, r5, q5, w5, d5, x5, v5, f5, g5] = request.security(p5, "D", f())
+[c6, a6, b6, u6, r6, q6, w6, d6, x6, v6, f6, g6] = request.security(p6, "D", f())
+[c7, a7, b7, u7, r7, q7, w7, d7, x7, v7, f7, g7] = request.security(p7, "D", f())
+[c8, a8, b8, u8, r8, q8, w8, d8, x8, v8, f8, g8] = request.security(p8, "D", f())
+
+perf = array.from(nz(q1, -999), nz(q2, -999), nz(q3, -999), nz(q4, -999), nz(q5, -999), nz(q6, -999), nz(q7, -999), nz(q8, -999))
+pts = array.from(leaderPts(c1, a1, b1, r1, x1, v1, f1), leaderPts(c2, a2, b2, r2, x2, v2, f2), leaderPts(c3, a3, b3, r3, x3, v3, f3), leaderPts(c4, a4, b4, r4, x4, v4, f4), leaderPts(c5, a5, b5, r5, x5, v5, f5), leaderPts(c6, a6, b6, r6, x6, v6, f6), leaderPts(c7, a7, b7, r7, x7, v7, f7), leaderPts(c8, a8, b8, r8, x8, v8, f8))
+exts = array.from(x1, x2, x3, x4, x5, x6, x7, x8)
+idx = array.sort_indices(perf, order.descending)
+leaderScore = 0.0
+topExt = 0.0
+for k = 0 to 2
+    j = array.get(idx, k)
+    leaderScore += array.get(pts, j)
+    topExt += array.get(exts, j) / 3
+leaderScore := math.min(leaderScore, 25)
+
+rsStk = s20r - e20r
+stockScore = rsStk > 3 ? 15 : rsStk > 0 ? 10 : rsStk > -3 ? 5 : 0
+
+valid = secIdx > 0
+total = valid ? marketScore + sectorScore + leaderScore + stockScore : na
+// sector ETF against a long: daily close under SMA50 and SMA50 lower than 10 days ago
+etfAgainst = valid and eC < e50 and eUp == 0.0 ? 1 : 0
+
+plot(total, "Total")
+plot(marketScore, "Market")
+plot(valid ? sectorScore : na, "Sector")
+plot(valid ? leaderScore : na, "Leaders")
+plot(valid ? stockScore : na, "StockVsSector")
+plot(etfAgainst, "ETFagainst")
+plot(secIdx, "SectorIdx")
+plot(valid ? rsSec : na, "SectorVsSPY20d")
+plot(valid ? rsStk : na, "StockVsSector20d")
