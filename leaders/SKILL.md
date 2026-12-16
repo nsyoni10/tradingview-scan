@@ -64,6 +64,7 @@ schtasks /Create /TN "Leaders" /TR "\"C:\PATH\SCAN\run_leaders.bat\"" /SC WEEKLY
 3. `python leaders.py run` — מוסיף באמת.
 
 ## דרישות
+- בגרסת TradingView Desktop חייב להיות פתוח גרף (לא רק מסך הבית), אחרת הסקריפט לא מוצא דף להתחבר אליו. אם probe נכשל בחיבור, פתח גרף כלשהו ונסה שוב.
 - Windows עם Python 3 והחבילה websocket-client (`pip install websocket-client`), כמו ל-brew.
 - tv_green.py באותה תיקייה.
 
